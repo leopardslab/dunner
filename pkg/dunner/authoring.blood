@@ -1,0 +1,167 @@
+namespace dunner
+
+// Adds a task to the text of a task file. The text is edited, not rewritten, so
+// comments and layout written by people stay as they are.
+
+/// The task could not be added.
+@derive(Eq, Show)
+pub struct AuthoringError {
+    pub message: str
+}
+
+/// A quoted YAML string. JSON string syntax is valid YAML.
+pub fn quote(text: str) -> str {
+    let out = "\""
+    let start: u64 = 0
+    for i in 0..text.len() {
+        let byte = text.byte(i)
+        let escape = if byte == '"' {
+            "\\\""
+        } else if byte == '\\' {
+            "\\\\"
+        } else if byte == '\n' {
+            "\\n"
+        } else if byte == '\t' {
+            "\\t"
+        } else if byte == '\r' {
+            "\\r"
+        } else if byte < 32 || byte == 127 {
+            "\\x${std.enc.hex_str([byte])}"
+        } else {
+            ""
+        }
+        if !escape.is_empty() {
+            out.push(text[start..i])
+            out.push(escape)
+            start = i + 1
+        }
+    }
+    out.push(text[start..text.len()])
+    out.push("\"")
+    out
+}
+
+priv fn quoted_list(words: [str]) -> str {
+    std.text.join([quote(word) for word in words], ", ")
+}
+
+/// Names `dunner add` accepts: letters, digits, '_', '.', '-'. It must start
+/// with a letter or digit, so it is always a plain YAML key.
+pub fn is_safe_name(name: str) -> bool {
+    if name.is_empty() { return false }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+        if !alnum && (i == 0 || (c != '_' && c != '.' && c != '-')) { return false }
+    }
+    true
+}
+
+/// The YAML block for one task, indented to sit under `tasks:`.
+pub fn task_block(recipe: Recipe, indent: str) -> str {
+    let step = "${indent}${indent}"
+    let out = "${indent}${recipe.name}:\n"
+    if !recipe.description.is_empty() {
+        out.push("${step}description: ${quote(recipe.description)}\n")
+    }
+    out.push("${step}steps:\n")
+    out.push("${step}- image: ${quote(recipe.image)}\n")
+    out.push("${step}  command: [${quoted_list(recipe.command)}]\n")
+    if !recipe.ports.is_empty() {
+        out.push("${step}  ports: [${quoted_list(recipe.ports)}]\n")
+    }
+    if !recipe.network { out.push("${step}  network: false\n") }
+    out
+}
+
+priv fn indent_of(line: str) -> u64 {
+    let n: u64 = 0
+    while n < line.len() && line.byte(n) == ' ' { n += 1 }
+    n
+}
+
+priv fn is_blank_or_comment(line: str) -> bool {
+    let trimmed = line.trim()
+    trimmed.is_empty() || trimmed.starts_with("#")
+}
+
+priv fn is_document_mark(line: str) -> bool {
+    let text = line.trim()
+    line.starts_with("...") || (line.starts_with("---") && text.len() >= 3)
+}
+
+/// Returns `text` with the task added at the end of the `tasks:` section.
+/// This edits lines, so the caller must parse the result and check it.
+pub fn add_task(text: str, recipe: Recipe) -> str fails { AuthoringError } {
+    if !is_safe_name(recipe.name) {
+        fail AuthoringError {
+            message: "'${recipe.name}' cannot be a task name. Use letters, digits, '_', '.' and '-'.",
+        }
+    }
+    if text.trim().is_empty() {
+        return "# Run a task with:  dunner do <task>\ntasks:\n${task_block(recipe, "  ")}"
+    }
+    let newline: str = if text.contains("\r\n") { "\r\n" } else { "\n" }
+    let lines = text.replace("\r\n", "\n").split("\n")
+    if lines.len() > 0 && lines[lines.len() - 1].is_empty() { let _ = lines.pop() ?? "" }
+
+    let header = lines.len()
+    for i in 0..lines.len() {
+        let line = lines[i].clone()
+        if line.starts_with("tasks:") || line.starts_with("\"tasks\":") || line.starts_with("'tasks':") {
+            header = i
+            break
+        }
+    }
+    if header == lines.len() {
+        lines.push("tasks:")
+    } else {
+        let colon = lines[header].find(":") ?? 0
+        let rest = lines[header][colon + 1..lines[header].len()].trim()
+        if rest.starts_with("{}") || rest.starts_with("~") || rest.starts_with("null") {
+            lines[header] = "tasks:"
+        } else if !rest.is_empty() && !rest.starts_with("#") {
+            fail AuthoringError {
+                message: "'tasks:' is written on one line. Put each task on its own lines first.",
+            }
+        }
+    }
+
+    // The section ends before the next top-level key or document marker. An
+    // indented '#' line can be part of a script, so it counts as content when it
+    // is deeper than the task names.
+    let last_content = header
+    let indent: u64 = 0
+    for i in header + 1..lines.len() {
+        let trimmed = lines[i].trim()
+        if trimmed.is_empty() { continue }
+        let width = indent_of(lines[i])
+        if trimmed.starts_with("#") {
+            if indent > 0 && width > indent { last_content = i }
+            continue
+        }
+        if width == 0 || is_document_mark(lines[i]) { break }
+        if indent == 0 { indent = width }
+        if width == indent && trimmed.starts_with("${recipe.name}:") {
+            fail AuthoringError {
+                message: "there is already a task named '${recipe.name}'. Use --name to pick another.",
+            }
+        }
+        last_content = i
+    }
+    if indent == 0 { indent = 2 }
+    let pad = ""
+    for _ in 0..indent { pad.push(" ") }
+
+    let out = ""
+    for i in 0..=last_content {
+        out.push(lines[i])
+        out.push("\n")
+    }
+    out.push(task_block(recipe, pad))
+    for i in last_content + 1..lines.len() {
+        out.push(lines[i])
+        out.push("\n")
+    }
+    out.replace("\n", newline)
+}

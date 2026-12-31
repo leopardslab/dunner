@@ -1,0 +1,56 @@
+namespace dunnercli
+
+pub const VERSION: str = "3.0.0"
+
+pub const HELP: str = r#"Dunner: run project tools in containers, without installing them.
+
+USAGE
+  dunner <command> [flags]
+
+COMMANDS
+  do <task> [args]   Run a task
+  tasks              List the tasks in this project
+  recipes            List ready-made tasks you can add
+  add <recipe>       Add a ready-made task (--name to rename)
+  add <name> --image <image> -- <command>
+                     Add your own task
+  init [recipe]      Create .dunner.yaml
+  validate           Check .dunner.yaml for mistakes
+  doctor             Check that Docker is ready
+  guide              Print instructions for AI coding agents
+  version            Print the version
+
+RUN FLAGS
+  --dry-run          Show what would run, and run nothing
+  --verbose          Show image download progress
+  --async, -A        Run the steps in parallel
+  --force-pull       Download images again
+
+OTHER FLAGS
+  -t, --task-file    Task file (default .dunner.yaml)
+  -e, --env-file     Variables file (default .env)
+  -C, --context      Project folder to share with containers (default .)
+  --json             Machine-readable output (tasks, recipes, validate, --dry-run)
+
+Docs: https://leopardslab.github.io/dunner/
+"#
+
+pub const GUIDE: str = r#"## Running tools with Dunner
+
+This project runs tools in containers with Dunner. Do not install tools on the
+host (no brew, apt, npm -g or pip install). Add a task instead.
+
+1. `dunner tasks --json`            See the tasks that already exist.
+2. `dunner recipes --json`          Look for a ready-made task.
+3. `dunner add <recipe>`            Add it. Or add your own:
+   `dunner add <name> --image <image:version> -- <command> <args>`
+4. `dunner validate --json`         Check the file.
+5. `dunner do <name> --dry-run`     See exactly what will run.
+6. `dunner do <name> [args]`        Run it.
+
+Rules
+- Pin image versions. Never use `latest`.
+- The project folder is at `/dunner` inside the container. Only files there survive.
+- Secrets go in `.env` (not committed) and are used as `KEY=`$KEY`` under `envs`.
+- Exit code 0 means success. Any other code is the tool's own exit code.
+"#

@@ -1,0 +1,306 @@
+namespace dunner.adapters
+
+// Reads `.dunner.yaml` text into the domain model. Every unknown or wrongly
+// shaped value becomes a problem with a location, so a typo is never ignored.
+
+pub layer YamlFormat: dunner.app.Format {
+    fn parse(text: str) -> dunner.app.Parsed fails { dunner.app.Failure } {
+        read_task_file(text)?
+    }
+}
+
+pub fn read_task_file(text: str) -> dunner.app.Parsed fails { dunner.app.Failure } {
+    let parsed = dunner.app.Parsed {
+        file: dunner.TaskFile { envs: [], mounts: [], tasks: [] },
+        problems: [],
+    }
+    if text.trim().is_empty() { return parsed }
+    try {
+        let doc = yaml.parse(text)?
+        if doc.root_id() is .Some(root) { read_root(doc, root, mut parsed) }
+    } catch {
+        e => fail dunner.app.Failure {
+            message: "the task file is not valid YAML: line ${e.line}, column ${e.col}: ${e.msg}",
+        },
+    }
+    parsed
+}
+
+priv struct Entry {
+    key: str
+    value: yaml.NodeId
+}
+
+priv fn resolved(doc: yaml.Doc, id: yaml.NodeId) -> yaml.NodeId {
+    doc.resolve(id) ?? id
+}
+
+priv fn children(doc: yaml.Doc, id: yaml.NodeId) -> Vec<yaml.NodeId> {
+    let out: Vec<yaml.NodeId> = []
+    let next = doc.first_child(id)
+    while true {
+        let .Some(child) = next else { break }
+        out.push(child)
+        next = doc.next_child(id, child)
+    }
+    out
+}
+
+priv fn is_null(doc: yaml.Doc, id: yaml.NodeId) -> bool {
+    if doc.kind(id) != yaml.NodeKind.Scalar { return false }
+    if doc.scalar_style(id) != yaml.ScalarStyle.Plain { return false }
+    let text = doc.as_str(id) ?? ""
+    text.is_empty() || text == "~" || text == "null" || text == "Null" || text == "NULL"
+}
+
+priv fn note(mut problems: Vec<dunner.Problem>, at: str, message: str) {
+    problems.push(dunner.Problem { at: at.clone(), message: message.clone() })
+}
+
+/// The entries of a mapping, with `<<: *anchor` merges applied. A key written
+/// twice, or anything that is not a mapping, is reported.
+priv fn mapping(
+    doc: yaml.Doc,
+    id: yaml.NodeId,
+    at: str,
+    mut problems: Vec<dunner.Problem>,
+) -> Vec<Entry> {
+    merged_mapping(doc, id, at, 0, mut problems)
+}
+
+priv fn merged_mapping(
+    doc: yaml.Doc,
+    id: yaml.NodeId,
+    at: str,
+    depth: u64,
+    mut problems: Vec<dunner.Problem>,
+) -> Vec<Entry> {
+    let out: Vec<Entry> = []
+    let node = resolved(doc, id)
+    if is_null(doc, node) { return out }
+    if doc.kind(node) != yaml.NodeKind.Map {
+        note(mut problems, at, "expected 'key: value' lines here")
+        return out
+    }
+    if depth > 16 {
+        note(mut problems, at, "a '<<' merge refers back to itself")
+        return out
+    }
+    let own: Set<str> = Set.new()
+    let sources: Vec<yaml.NodeId> = []
+    let parts = children(doc, node)
+    let i: u64 = 0
+    while i + 1 < parts.len() {
+        let key = doc.as_str(resolved(doc, parts[i])) ?? ""
+        let value = parts[i + 1]
+        i += 2
+        if key == "<<" {
+            let target = resolved(doc, value)
+            if doc.kind(target) == yaml.NodeKind.Seq {
+                for item in children(doc, target) { sources.push(item) }
+            } else {
+                sources.push(target)
+            }
+        } else if own.insert(key.clone()) {
+            out.push(Entry { key, value })
+        } else {
+            note(mut problems, at, "'${key}' is written twice")
+        }
+    }
+    for source in sources {
+        for entry in merged_mapping(doc, source, at, depth + 1, mut problems) {
+            if own.insert(entry.key.clone()) {
+                out.push(Entry { key: entry.key.clone(), value: entry.value })
+            }
+        }
+    }
+    out
+}
+
+priv fn scalar(
+    doc: yaml.Doc,
+    id: yaml.NodeId,
+    at: str,
+    mut problems: Vec<dunner.Problem>,
+) -> str {
+    let node = resolved(doc, id)
+    if is_null(doc, node) { return "" }
+    if doc.kind(node) != yaml.NodeKind.Scalar {
+        note(mut problems, at, "expected a single value here")
+        return ""
+    }
+    doc.as_str(node) ?? ""
+}
+
+priv fn list(
+    doc: yaml.Doc,
+    id: yaml.NodeId,
+    at: str,
+    mut problems: Vec<dunner.Problem>,
+) -> Vec<yaml.NodeId> {
+    let node = resolved(doc, id)
+    if is_null(doc, node) { return [] }
+    if doc.kind(node) != yaml.NodeKind.Seq {
+        note(mut problems, at, "expected a list here")
+        return []
+    }
+    children(doc, node)
+}
+
+priv fn strings(
+    doc: yaml.Doc,
+    id: yaml.NodeId,
+    at: str,
+    mut problems: Vec<dunner.Problem>,
+) -> Vec<str> {
+    let out: Vec<str> = []
+    for item in list(doc, id, at, mut problems) {
+        out.push(scalar(doc, item, at, mut problems))
+    }
+    out
+}
+
+priv fn envs(
+    doc: yaml.Doc,
+    id: yaml.NodeId,
+    at: str,
+    mut problems: Vec<dunner.Problem>,
+) -> Vec<dunner.EnvVar> {
+    let out: Vec<dunner.EnvVar> = []
+    for entry in strings(doc, id, at, mut problems) {
+        if dunner.parse_env(entry) is .Some(env) {
+            out.push(env.clone())
+        } else {
+            note(mut problems, at, "'${entry}' must look like KEY=VALUE")
+        }
+    }
+    out
+}
+
+priv fn read_root(doc: yaml.Doc, root: yaml.NodeId, mut parsed: dunner.app.Parsed) {
+    for entry in mapping(doc, root, "file", mut parsed.problems) {
+        if entry.key == "envs" {
+            parsed.file.envs = envs(doc, entry.value, "envs", mut parsed.problems)
+        } else if entry.key == "mounts" {
+            parsed.file.mounts = strings(doc, entry.value, "mounts", mut parsed.problems)
+        } else if entry.key == "tasks" {
+            for task in mapping(doc, entry.value, "tasks", mut parsed.problems) {
+                let read = read_task(doc, task.value, task.key, mut parsed.problems)
+                parsed.file.tasks.push(read)
+            }
+        } else if !entry.key.starts_with("x-") {
+            note(mut parsed.problems, "file", "unknown key '${entry.key}'. Use envs, mounts or tasks.")
+        }
+    }
+}
+
+priv fn read_task(
+    doc: yaml.Doc,
+    id: yaml.NodeId,
+    name: str,
+    mut problems: Vec<dunner.Problem>,
+) -> dunner.Task {
+    let at = "task '${name}'"
+    let task = dunner.Task {
+        name: name.clone(),
+        description: "",
+        envs: [],
+        mounts: [],
+        steps: [],
+    }
+    for entry in mapping(doc, id, at, mut problems) {
+        if entry.key == "description" {
+            task.description = scalar(doc, entry.value, at, mut problems)
+        } else if entry.key == "envs" {
+            task.envs = envs(doc, entry.value, at, mut problems)
+        } else if entry.key == "mounts" {
+            task.mounts = strings(doc, entry.value, at, mut problems)
+        } else if entry.key == "steps" {
+            let items = list(doc, entry.value, at, mut problems)
+            for i in 0..items.len() {
+                let here = "${at}, step ${i + 1}"
+                task.steps.push(read_step(doc, items[i], here, mut problems))
+            }
+        } else {
+            note(mut problems, at, "unknown key '${entry.key}'. Use description, envs, mounts or steps.")
+        }
+    }
+    task
+}
+
+priv fn read_step(
+    doc: yaml.Doc,
+    id: yaml.NodeId,
+    at: str,
+    mut problems: Vec<dunner.Problem>,
+) -> dunner.Step {
+    let step = dunner.ContainerStep.new("")
+    let follow = ""
+    let args: Vec<str> = []
+    let container_keys: Vec<str> = []
+    let command_keys: u64 = 0
+    for entry in mapping(doc, id, at, mut problems) {
+        let key = entry.key.clone()
+        if key == "name" {
+            step.name = scalar(doc, entry.value, at, mut problems)
+        } else if key == "envs" {
+            step.envs = envs(doc, entry.value, at, mut problems)
+        } else if key == "mounts" {
+            step.mounts = strings(doc, entry.value, at, mut problems)
+        } else if key == "follow" {
+            follow = scalar(doc, entry.value, at, mut problems).trim()
+        } else if key == "args" {
+            // Older files write a single argument without a list.
+            if doc.kind(resolved(doc, entry.value)) == yaml.NodeKind.Scalar {
+                args = [scalar(doc, entry.value, at, mut problems)]
+            } else {
+                args = strings(doc, entry.value, at, mut problems)
+            }
+        } else {
+            if key == "image" {
+                step.image = scalar(doc, entry.value, at, mut problems)
+            } else if key == "dir" {
+                step.dir = scalar(doc, entry.value, at, mut problems)
+            } else if key == "user" {
+                step.user = scalar(doc, entry.value, at, mut problems)
+            } else if key == "ports" {
+                step.ports = strings(doc, entry.value, at, mut problems)
+            } else if key == "network" {
+                let text = scalar(doc, entry.value, at, mut problems)
+                if text == "false" {
+                    step.network = false
+                } else if text != "true" {
+                    note(mut problems, at, "'network' must be true or false")
+                }
+            } else if key == "command" {
+                command_keys += 1
+                step.commands.push(strings(doc, entry.value, at, mut problems))
+            } else if key == "commands" {
+                command_keys += 1
+                for command in list(doc, entry.value, at, mut problems) {
+                    step.commands.push(strings(doc, command, at, mut problems))
+                }
+            } else if key == "run" {
+                command_keys += 1
+                let script = scalar(doc, entry.value, at, mut problems)
+                if script.is_empty() { note(mut problems, at, "'run' is empty") }
+                step.script = script
+            } else {
+                note(mut problems, at, "unknown key '${key}'")
+                continue
+            }
+            container_keys.push(key)
+        }
+    }
+    if command_keys > 1 {
+        note(mut problems, at, "use only one of 'command', 'commands' or 'run'")
+    }
+    if !follow.is_empty() {
+        if container_keys.len() > 0 {
+            note(mut problems, at, "a 'follow' step cannot also set '${container_keys[0]}'")
+        }
+        return .Follow(dunner.FollowStep { task: follow, args, envs: step.envs.clone(), mounts: step.mounts.clone() })
+    }
+    if args.len() > 0 { note(mut problems, at, "'args' only works together with 'follow'") }
+    .Container(step)
+}

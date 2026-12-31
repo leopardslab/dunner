@@ -1,0 +1,60 @@
+namespace dunner.app
+
+// Ports: what the use cases need from the outside world. `dunner.adapters`
+// provides the real ones; tests provide fakes.
+
+/// A file system or container engine operation failed.
+@derive(Eq, Show)
+pub struct Failure {
+    pub message: str
+}
+
+/// Files on the host.
+pub service Files {
+    fn exists(path: str) -> bool
+    fn is_dir(path: str) -> bool
+    fn read(path: str) -> str fails { Failure }
+    fn write(path: str, text: str) fails { Failure }
+}
+
+/// A task file as read from text: the model plus mistakes in its shape, such as
+/// a misspelled key.
+pub struct Parsed {
+    pub file: dunner.TaskFile
+    pub problems: Vec<dunner.Problem>
+}
+
+/// Turns task file text into the domain model.
+pub service Format {
+    fn parse(text: str) -> Parsed fails { Failure }
+}
+
+/// How a container step should be run.
+@derive(Copy)
+pub struct RunOptions {
+    /// Keep output until the command ends, so parallel steps do not mix lines.
+    pub capture: bool
+    pub verbose: bool
+    pub force_pull: bool
+}
+
+/// What a finished step did. `output` is empty unless capturing.
+pub struct StepResult {
+    pub code: u8
+    pub output: str
+}
+
+/// Something that can run containers: Docker, Podman, or a fake.
+pub shareable service Engine {
+    /// Fails with advice when the engine cannot be used.
+    fn check() -> str fails { Failure }
+    /// Runs one planned step. A command that exits non-zero is a result, not a
+    /// failure.
+    fn run(step: dunner.PlannedStep, project_dir: str, options: RunOptions) -> StepResult fails { Failure }
+}
+
+/// Progress messages for the person watching.
+pub shareable service Progress {
+    fn starting(step: dunner.PlannedStep, number: u64, total: u64)
+    fn finished(step: dunner.PlannedStep, result: StepResult)
+}

@@ -1,0 +1,118 @@
+namespace dunner
+
+// Rules a task file must follow. This checks the file only. Checks that need
+// the computer (does a folder exist?) live in `dunner.app`.
+
+pub fn validate(file: TaskFile) -> Vec<Problem> {
+    let problems: Vec<Problem> = []
+    if file.tasks.len() == 0 {
+        problems.push(Problem { at: "tasks", message: "add at least one task" })
+    }
+    check_shared(mut problems, "file", file.envs, file.mounts)
+    let seen: Set<str> = Set.new()
+    for task in file.tasks {
+        let at = "task '${task.name}'"
+        if task.name.is_empty() || task.name.contains(" ") || task.name.starts_with("-") {
+            problems.push(Problem {
+                at: at.clone(),
+                message: "a task name cannot be empty, contain spaces, or start with '-'",
+            })
+        }
+        if !seen.insert(task.name.clone()) {
+            problems.push(Problem { at: at.clone(), message: "this task is defined twice" })
+        }
+        check_shared(mut problems, at, task.envs, task.mounts)
+        if task.steps.len() == 0 {
+            problems.push(Problem { at: at.clone(), message: "add at least one step" })
+        }
+        for i in 0..task.steps.len() {
+            let here = "${at}, step ${i + 1}"
+            match task.steps[i] {
+                .Container(step) => check_container(mut problems, here, step),
+                .Follow(step) => {
+                    check_shared(mut problems, here, step.envs, step.mounts)
+                    if file.task_index(step.task).is_none() {
+                        problems.push(Problem {
+                            at: here,
+                            message: "follows '${step.task}', but there is no task with that name",
+                        })
+                    }
+                },
+            }
+        }
+        if leads_back(file, task.name) {
+            problems.push(Problem {
+                at,
+                message: "follows itself, directly or through other tasks, so it would never end",
+            })
+        }
+    }
+    problems
+}
+
+priv fn check_container(mut problems: Vec<Problem>, at: str, step: ContainerStep) {
+    check_shared(mut problems, at, step.envs, step.mounts)
+    if step.image.is_empty() {
+        problems.push(Problem {
+            at: at.clone(),
+            message: "needs an 'image' (or 'follow' to run another task)",
+        })
+    } else if step.image.starts_with("-") || step.image.contains(" ") {
+        problems.push(Problem { at: at.clone(), message: "'${step.image}' is not an image name" })
+    }
+    if step.commands.len() == 0 && step.script.is_empty() {
+        problems.push(Problem { at: at.clone(), message: "needs 'command', 'commands' or 'run'" })
+    }
+    for command in step.commands {
+        if command.len() == 0 || command[0].is_empty() {
+            problems.push(Problem { at: at.clone(), message: "has an empty command" })
+        }
+    }
+    for port in step.ports {
+        if !has_reference(port) && !is_port(port) {
+            problems.push(Problem {
+                at: at.clone(),
+                message: "'${port}' is not a port. Use \"3000\" or \"8080:3000\"",
+            })
+        }
+    }
+}
+
+priv fn check_shared(mut problems: Vec<Problem>, at: str, envs: [EnvVar], mounts: [str]) {
+    for env in envs {
+        if env.key.is_empty() || env.key.contains(" ") {
+            problems.push(Problem {
+                at: at.clone(),
+                message: "'${env.key}' is not a variable name",
+            })
+        }
+    }
+    for text in mounts {
+        // A reference can hold a ':', so mounts that use one are checked later.
+        if !has_reference(text) && parse_mount(text).is_none() {
+            problems.push(Problem {
+                at: at.clone(),
+                message: "mount '${text}' must look like 'source:/target' or 'source:/target:w'",
+            })
+        }
+    }
+}
+
+/// True when following the steps of `start` can reach `start` again.
+priv fn leads_back(file: TaskFile, start: str) -> bool {
+    let visited: Set<str> = Set.new()
+    let queue: Vec<str> = [start.clone()]
+    let next: u64 = 0
+    while next < queue.len() {
+        let name = queue[next].clone()
+        next += 1
+        let .Some(i) = file.task_index(name) else { continue }
+        for step in file.tasks[i].steps {
+            if step is .Follow(follow) {
+                if follow.task == start { return true }
+                if visited.insert(follow.task.clone()) { queue.push(follow.task.clone()) }
+            }
+        }
+    }
+    false
+}

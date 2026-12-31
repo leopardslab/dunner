@@ -1,0 +1,51 @@
+namespace dunnercli
+
+test "dunner flags come before the task name" {
+    let o = parse_args(["-t", "x.yaml", "do", "--dry-run", "build", "-v", "--name", "a"])?
+    assert o.action is .Do
+    assert o.task_file == "x.yaml"
+    assert o.dry_run
+    assert !o.verbose
+    assert o.words.len() == 4
+    assert o.words[1] == "-v"
+}
+
+test "a double dash passes dunner's own flags to the task" {
+    let o = parse_args(["do", "t", "--", "--dry-run", "--"])?
+    assert !o.dry_run
+    assert o.words.len() == 3
+    assert o.words[1] == "--dry-run"
+}
+
+test "json after a task name belongs to the task unless it is a dry run" {
+    assert parse_args(["do", "lint", "--json"])?.words.len() == 2
+    assert parse_args(["do", "lint", "--dry-run", "--json"])?.json
+}
+
+test "add takes an image and a command" {
+    let o = parse_args(["add", "t", "--image=alpine:3.20", "--port", "1", "--port", "2", "--", "ls", "-l"])?
+    assert o.action is .Add
+    assert o.image == "alpine:3.20"
+    assert o.ports.len() == 2
+    assert o.command.len() == 2
+}
+
+test "old command names still work" {
+    assert parse_args(["list-recipes"])?.action is .Recipes
+    assert parse_args(["v"])?.action is .Validate
+    assert parse_args(["i"])?.action is .Init
+    assert parse_args([])?.action is .Help
+    assert parse_args(["--version"])?.action is .Version
+}
+
+test "mistakes are explained" {
+    assert (try parse_args(["build"])).is_err()
+    assert (try parse_args(["do", "-t"])).is_err()
+    assert (try parse_args(["--nope"])).is_err()
+}
+
+test "a double dash meant for the tool is kept" {
+    let o = parse_args(["do", "t", "--", "--nocapture"])?
+    assert o.words.len() == 3
+    assert o.words[1] == "--"
+}
