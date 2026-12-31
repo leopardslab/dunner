@@ -1,0 +1,39 @@
+name: Set up Blood
+description: Install the pinned Blood toolchain (and Clang on Linux). Used by ci.yml and release.yml.
+
+# To upgrade Blood: change VERSION and the three hashes below, and "toolchain" in
+# workspace.blood. The hashes are in SHA256SUMS.txt of the Blood release.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Clang and lld
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq clang lld git
+
+    - name: Install Blood
+      shell: bash
+      env:
+        VERSION: "0.0.28"
+      run: |
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64)   target=linux-x86_64; sha=6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b ;;
+          Linux-ARM64) target=linux-arm64;  sha=657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce ;;
+          macOS-ARM64) target=macos-arm64;  sha=67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1 ;;
+          *) echo "No Blood toolchain for $RUNNER_OS $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        archive="$RUNNER_TEMP/blood.tar.gz"
+        curl -fsSL --retry 3 -o "$archive" \
+          "https://github.com/anomalyco/blood/releases/download/v$VERSION/blood-$VERSION-$target.tar.gz"
+        echo "$sha  $archive" | shasum -a 256 -c -
+
+        # Same folder layout as the official Blood installer.
+        root="$HOME/.blood"
+        mkdir -p "$root/toolchains/v$VERSION" "$root/bin"
+        tar -xzf "$archive" -C "$root/toolchains/v$VERSION"
+        ln -s "toolchains/v$VERSION" "$root/default"
+        ln -s ../default/blood "$root/bin/blood"
+        echo "$root/bin" >> "$GITHUB_PATH"

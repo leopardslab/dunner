@@ -1,0 +1,71 @@
+name: Release
+
+# Push a tag like v3.0.0 to publish a release.
+# The tag must match VERSION in apps/dunnercli/text.blood.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    strategy:
+      matrix:
+        include:
+          - name: linux_x86_64
+            os: ubuntu-24.04
+            cpu: x86-64 # runs on any 64-bit Intel or AMD CPU
+          - name: linux_arm64
+            os: ubuntu-24.04-arm
+            cpu: generic
+          - name: darwin_arm64
+            os: macos-15
+            cpu: generic
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: ./.github/actions/setup-blood
+      - run: blood test
+      - name: Build
+        env:
+          BLOOD_CPU: ${{ matrix.cpu }}
+        run: blood build dunnercli.main --release -o dunner
+      - name: Check the version matches the tag
+        run: |
+          built=$(./dunner version)
+          if [ "v$built" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag is $GITHUB_REF_NAME but the binary says $built" >&2
+            exit 1
+          fi
+      - run: sh .github/smoke.sh ./dunner
+      - name: Package
+        run: tar -czf dunner_${{ matrix.name }}.tar.gz dunner LICENSE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dunner_${{ matrix.name }}
+          path: dunner_${{ matrix.name }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish the GitHub release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          merge-multiple: true
+      - name: Write checksums
+        run: sha256sum dunner_*.tar.gz > checksums.txt
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+          --verify-tag --generate-notes
+          dunner_*.tar.gz checksums.txt

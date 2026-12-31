@@ -1,38 +1,12 @@
+# Built binary and release archives
+/dunner
+/dist/
+*.tar.gz
 
-# Created by https://www.gitignore.io/api/go
-# Edit at https://www.gitignore.io/?templates=go
-
-### Go ###
-# Binaries for programs and plugins
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-
-# Test binary, build with `go test -c`
-*.test
-
-# Output of the go coverage tool, specifically when used with LiteIDE
-*.out
-
-### Go Patch ###
-/vendor/
-/Godeps/
-
-# End of https://www.gitignore.io/api/go
-
-# Environment file
+# Local variables and secrets
 .env
 
-# Packages
-dist/*
-# Coverage files
-coverage*
-
-# IDE files
-.idea/*
-
-snap.login
-
+# Editors and operating system
+.idea/
+.vscode/
 .DS_Store
