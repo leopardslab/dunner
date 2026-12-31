@@ -1,0 +1,5 @@
+Package {
+    name: "sitegen"
+    entry: "sitegen.main"
+    deps: [Dep { name: "md", source: .Blood }]
+}

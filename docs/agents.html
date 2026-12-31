@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>For AI agents</title>
+<meta name="description" content="How a coding agent should use Dunner.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="index.html"><img src="logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="getting-started.html">Get started</a>
+    <a href="recipes.html">Recipes</a>
+    <a href="agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="recipes.html">Recipes</a></li>
+<li><a href="agents.html" aria-current="page">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="task-file.html">Task file</a></li>
+<li><a href="cli.html">Commands</a></li>
+<li><a href="security.html">Security</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="dev/index.html">Developer guide</a></li>
+<li><a href="dev/architecture.html">Architecture</a></li>
+<li><a href="dev/sdk.html">SDK</a></li>
+<li><a href="dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>For AI agents</h1>
+<p>This page is for coding agents, and for people who work with them.</p>
+<h2 id="tell-your-agent-once">Tell your agent once</h2>
+<p>Run this in your project. It adds the instructions to <code>AGENTS.md</code>:</p>
+<pre><code class="language-sh">dunner guide &gt;&gt; AGENTS.md
+</code></pre>
+<p>For Claude Code, use <code>CLAUDE.md</code> instead.</p>
+<h2 id="rules-for-agents">Rules for agents</h2>
+<ol>
+<li>Do not install tools on the host. No <code>brew</code>, <code>apt</code>, <code>npm -g</code> or <code>pip install</code>.</li>
+<li>Add a Dunner task instead.</li>
+<li>Pin image versions. Never use <code>latest</code>.</li>
+<li>Before you run a task for the first time, use <code>--dry-run</code> and show the user the result.</li>
+<li>Do not add mounts of the home folder, <code>~/.ssh</code>, cloud credentials or the Docker socket, unless the user asks for it.</li>
+</ol>
+<h2 id="the-steps">The steps</h2>
+<pre><code class="language-sh">dunner tasks --json                 # tasks that already exist
+dunner recipes --json               # ready-made tasks
+dunner add ffmpeg                   # add a recipe
+dunner add lint --image node:24-alpine -- npx --yes eslint@9 .
+dunner validate --json              # check the file
+dunner do lint --dry-run --json     # see what will run
+dunner do lint                      # run it
+</code></pre>
+<p>Dunner never asks questions and never waits for input.</p>
+<h2 id="output-to-parse">Output to parse</h2>
+<p><code>dunner tasks --json</code></p>
+<pre><code class="language-json">{&quot;file&quot;:&quot;/work/.dunner.yaml&quot;,&quot;tasks&quot;:[{&quot;name&quot;:&quot;lint&quot;,&quot;description&quot;:&quot;&quot;,&quot;steps&quot;:1}]}
+</code></pre>
+<p><code>dunner validate --json</code></p>
+<pre><code class="language-json">{&quot;ok&quot;:false,&quot;file&quot;:&quot;/work/.dunner.yaml&quot;,&quot;problems&quot;:[{&quot;at&quot;:&quot;task 'x', step 1&quot;,&quot;message&quot;:&quot;unknown key 'imge'&quot;}]}
+</code></pre>
+<h2 id="exit-codes">Exit codes</h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Success</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Dunner could not run it (bad file, Docker not running), or the tool itself exited with 1</td>
+</tr>
+<tr>
+<td>2</td>
+<td>The command line was wrong</td>
+</tr>
+<tr>
+<td>other</td>
+<td>The exit code of your tool</td>
+</tr>
+</tbody>
+</table>
+<p>Messages from Dunner go to standard error and start with <code>dunner:</code> or <code>==&gt;</code>.</p>
+<h2 id="things-that-surprise-agents">Things that surprise agents</h2>
+<ul>
+<li>The project folder is <code>/dunner</code> inside the container.</li>
+<li>Each step is a new container. Only files in the project folder move from one step to the next.</li>
+<li>Flags for Dunner go before the task name. After the name, words belong to the task. The exceptions are <code>--dry-run</code>, <code>--verbose</code>, <code>--async</code> and <code>--force-pull</code>. To give one of these to the task, put <code>--</code> first. Any other <code>--</code> is passed to your tool.</li>
+<li>Tools cannot read piped input. Give them a file.</li>
+</ul>
+<p>Machine-readable docs: <a href="llms.txt">llms.txt</a> and <a href="llms-full.txt">llms-full.txt</a>.</p>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="recipes.html">Recipes</a><a class="next" href="task-file.html">Task file</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

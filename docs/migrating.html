@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Moving from 2.x</title>
+<meta name="description" content="What changed from the Go version.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="index.html"><img src="logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="getting-started.html">Get started</a>
+    <a href="recipes.html">Recipes</a>
+    <a href="agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="recipes.html">Recipes</a></li>
+<li><a href="agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="task-file.html">Task file</a></li>
+<li><a href="cli.html">Commands</a></li>
+<li><a href="security.html">Security</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="migrating.html" aria-current="page">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="dev/index.html">Developer guide</a></li>
+<li><a href="dev/architecture.html">Architecture</a></li>
+<li><a href="dev/sdk.html">SDK</a></li>
+<li><a href="dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>Moving from 2.x</h1>
+<p>Version 3.0 is a full rewrite from Go to Blood. <strong>Your <code>.dunner.yaml</code> should work as it is.</strong> Check it:</p>
+<pre><code class="language-sh">dunner validate
+</code></pre>
+<h2 id="stricter-checks">Stricter checks</h2>
+<p>These were ignored or half-working before. Now they are errors:</p>
+<ul>
+<li>Unknown or misspelled keys</li>
+<li>Tasks that follow each other in a circle</li>
+<li>A missing <code>$1</code> argument in a followed task</li>
+</ul>
+<p>A failed followed task now stops the run.</p>
+<h2 id="changed">Changed</h2>
+<table>
+<thead>
+<tr>
+<th>2.x</th>
+<th>3.0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Talked to the Docker API</td>
+<td>Calls the <code>docker</code> command, so it must be installed</td>
+</tr>
+<tr>
+<td>Ran as your user id</td>
+<td>Runs as your user id and group id</td>
+</tr>
+<tr>
+<td><code>HOME</code> unset for normal users</td>
+<td><code>HOME=/tmp</code></td>
+</tr>
+<tr>
+<td><code>init &lt;recipe&gt;</code> downloaded from the cookbook</td>
+<td>Recipes are built in</td>
+</tr>
+<tr>
+<td>Recipe <code>preInstallCmd</code> ran on your computer</td>
+<td>Removed</td>
+</tr>
+<tr>
+<td><code>settings.yaml</code> and <code>DUNNER_*</code> settings</td>
+<td>Removed, except <code>DUNNER_ENGINE</code></td>
+</tr>
+<tr>
+<td>Env value could not contain <code>=</code></td>
+<td>It can</td>
+</tr>
+<tr>
+<td>Flags anywhere</td>
+<td>Flags go before the task name (see <a href="cli.html">Commands</a>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="new">New</h2>
+<p><code>add</code>, <code>recipes</code>, <code>doctor</code>, <code>guide</code>, <code>--json</code>, <code>run:</code>, <code>$@</code>, <code>ports</code>, <code>network</code>, task descriptions, and Podman support through <code>DUNNER_ENGINE</code>.</p>
+<h2 id="not-carried-over">Not carried over</h2>
+<p>The Homebrew, Snap, deb and rpm packages are not built for 3.0 yet. The <a href="https://github.com/leopardslab/dunner-gocd-plugin">GoCD plugin</a> has not been tested with 3.0.</p>
+<p>The old Go code stays in the Git history.</p>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="troubleshooting.html">Troubleshooting</a><a class="next" href="dev/index.html">Developer guide</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

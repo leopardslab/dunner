@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Architecture</title>
+<meta name="description" content="The layers of the code and the domain words.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="../index.html"><img src="../logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../recipes.html">Recipes</a>
+    <a href="../agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="../index.html">Home</a></li>
+<li><a href="../getting-started.html">Getting started</a></li>
+<li><a href="../recipes.html">Recipes</a></li>
+<li><a href="../agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="../task-file.html">Task file</a></li>
+<li><a href="../cli.html">Commands</a></li>
+<li><a href="../security.html">Security</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
+<li><a href="../migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="../dev/index.html">Developer guide</a></li>
+<li><a href="../dev/architecture.html" aria-current="page">Architecture</a></li>
+<li><a href="../dev/sdk.html">SDK</a></li>
+<li><a href="../dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>Architecture</h1>
+<p>Dunner follows Domain-Driven Design. The rules of task files are kept apart from Docker, YAML and the terminal.</p>
+<h2 id="layers">Layers</h2>
+<pre><code class="language-text">apps/dunnercli        reads the command line, wires everything together
+      |
+pkg/dunner/adapters   real YAML, files and Docker
+      |
+pkg/dunner/app        use cases, and the ports they need
+      |
+pkg/dunner            the domain: no files, no processes, no network
+</code></pre>
+<p>A layer can use the layers below it, never above. Each layer is its own Blood package, so the compiler enforces this.</p>
+<h2 id="domain-words">Domain words</h2>
+<table>
+<thead>
+<tr>
+<th>Word</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Task file</td>
+<td>Everything in one <code>.dunner.yaml</code></td>
+</tr>
+<tr>
+<td>Task</td>
+<td>A named list of steps</td>
+</tr>
+<tr>
+<td>Step</td>
+<td>Run a container, or follow another task</td>
+</tr>
+<tr>
+<td>Problem</td>
+<td>A mistake in a task file, with its location</td>
+</tr>
+<tr>
+<td>Host</td>
+<td>What planning may know about your computer</td>
+</tr>
+<tr>
+<td>Plan</td>
+<td>The exact containers to run, fully resolved</td>
+</tr>
+<tr>
+<td>Recipe</td>
+<td>A ready-made task</td>
+</tr>
+</tbody>
+</table>
+<h2 id="how-a-run-works">How a run works</h2>
+<ol>
+<li><code>dunner.app.find_task_file</code> finds the file.</li>
+<li>The <code>Format</code> port turns YAML into a <code>TaskFile</code>.</li>
+<li><code>dunner.validate</code> returns every problem.</li>
+<li><code>dunner.plan</code> applies <code>follow</code>, arguments, variables and mounts. It is a pure function.</li>
+<li><code>dunner.app.run</code> gives each planned step to the <code>Engine</code> port.</li>
+</ol>
+<p><code>--dry-run</code> stops after step 4 and prints what the Docker adapter would run.</p>
+<h2 id="ports">Ports</h2>
+<p>Ports are Blood services. Adapters are layers that implement them.</p>
+<table>
+<thead>
+<tr>
+<th>Port</th>
+<th>Real adapter</th>
+<th>In tests</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Files</code></td>
+<td><code>HostFiles</code></td>
+<td><code>HostFiles</code> on an in-memory disk</td>
+</tr>
+<tr>
+<td><code>Format</code></td>
+<td><code>YamlFormat</code></td>
+<td><code>YamlFormat</code></td>
+</tr>
+<tr>
+<td><code>Engine</code></td>
+<td><code>DockerEngine</code></td>
+<td><code>FakeEngine</code></td>
+</tr>
+<tr>
+<td><code>Progress</code></td>
+<td><code>ConsoleProgress</code></td>
+<td><code>SilentProgress</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-docker-adapter">The Docker adapter</h2>
+<p>Each step gets one container, started with <code>docker run -i --rm --init --entrypoint cat</code>. It waits on an input pipe. Each command runs in it with <code>docker exec</code>. If Dunner dies, the pipe closes and the container removes itself.</p>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../dev/index.html">Developer guide</a><a class="next" href="../dev/sdk.html">SDK</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="../dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

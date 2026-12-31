@@ -1,0 +1,16 @@
+# Dunner
+
+> Run project tools in containers, without installing them.
+
+- [Getting started](getting-started.html): Install Dunner and run your first task.
+- [Recipes](recipes.html): Ready-made tasks you can add with one command.
+- [For AI agents](agents.html): How a coding agent should use Dunner.
+- [Task file](task-file.html): Every key of .dunner.yaml.
+- [Commands](cli.html): Every command and flag.
+- [Security](security.html): What a task can and cannot reach.
+- [Troubleshooting](troubleshooting.html): Common problems and their fixes.
+- [Moving from 2.x](migrating.html): What changed from the Go version.
+- [Developer guide](dev/index.html): Build, test and change Dunner.
+- [Architecture](dev/architecture.html): The layers of the code and the domain words.
+- [SDK](dev/sdk.html): Use Dunner's core in your own Blood program.
+- [Decisions](dev/decisions.html): Why things are built this way.

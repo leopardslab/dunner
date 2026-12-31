@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Getting started</title>
+<meta name="description" content="Install Dunner and run your first task.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="index.html"><img src="logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="getting-started.html">Get started</a>
+    <a href="recipes.html">Recipes</a>
+    <a href="agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html" aria-current="page">Getting started</a></li>
+<li><a href="recipes.html">Recipes</a></li>
+<li><a href="agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="task-file.html">Task file</a></li>
+<li><a href="cli.html">Commands</a></li>
+<li><a href="security.html">Security</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="dev/index.html">Developer guide</a></li>
+<li><a href="dev/architecture.html">Architecture</a></li>
+<li><a href="dev/sdk.html">SDK</a></li>
+<li><a href="dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>Getting started</h1>
+<p>Dunner runs tools inside containers. You do not install the tools. You only need Docker and Dunner.</p>
+<h2 id="before-you-start">Before you start</h2>
+<p>Install one container engine and start it:</p>
+<ul>
+<li><a href="https://www.docker.com/products/docker-desktop/">Docker Desktop</a>, <a href="https://orbstack.dev/">OrbStack</a> (macOS), or Docker Engine (Linux)</li>
+<li><a href="https://podman.io/">Podman</a> also works in principle. It is not tested yet. See <a href="#podman">Podman</a>.</li>
+</ul>
+<p>Dunner runs on macOS and Linux. On Windows, use WSL 2. There is no native Windows build.</p>
+<h2 id="install">Install</h2>
+<p>Version 3.0 has no published release yet. Build it from source. It takes a few minutes.</p>
+<p>You also need:</p>
+<ul>
+<li><strong>macOS:</strong> the Command Line Tools (<code>xcode-select --install</code>)</li>
+<li><strong>Linux:</strong> <code>git</code>, <code>clang</code> 16 or newer, and <code>lld</code></li>
+</ul>
+<p>On Linux, the built program needs glibc 2.34 or newer (for example Ubuntu 22.04 or Debian 12). It does not run on Alpine. Release files will be for Linux (x86_64, arm64) and Apple silicon Macs. Intel Macs are not supported by the Blood compiler.</p>
+<pre><code class="language-sh"># 1. Install the Blood compiler
+curl -fsSL https://blood-lang.org/install.sh | sh
+export PATH=&quot;$HOME/.blood/bin:$PATH&quot;
+
+# 2. Build Dunner
+git clone https://github.com/leopardslab/dunner.git
+cd dunner
+BLOOD_TOOLCHAIN_AUTO=1 blood build dunnercli.main --release -o dunner
+
+# 3. Put it on your PATH
+mkdir -p ~/.local/bin
+mv dunner ~/.local/bin/
+</code></pre>
+<p><code>BLOOD_TOOLCHAIN_AUTO=1</code> lets Blood download the exact compiler version this project needs.</p>
+<p>If your shell says <code>dunner: command not found</code>, add <code>~/.local/bin</code> to your <code>PATH</code>.</p>
+<p>After the first release, this one line will also work:</p>
+<pre><code class="language-sh">curl -fsSL https://raw.githubusercontent.com/leopardslab/dunner/master/install.sh | sh
+</code></pre>
+<h2 id="check-your-setup">Check your setup</h2>
+<pre><code class="language-sh">dunner doctor
+</code></pre>
+<p>Every line should start with <code>ok</code>. A <code>note</code> line is information, not an error.</p>
+<h2 id="your-first-task">Your first task</h2>
+<p>Go to your project folder. Then add a task:</p>
+<pre><code class="language-sh">dunner add python
+</code></pre>
+<p>This creates <code>.dunner.yaml</code>:</p>
+<pre><code class="language-yaml"># Run a task with:  dunner do &lt;task&gt;
+tasks:
+  python:
+    description: &quot;Run a Python script: dunner do python main.py&quot;
+    steps:
+    - image: &quot;python:3.13-slim&quot;
+      command: [&quot;python&quot;, &quot;$@&quot;]
+</code></pre>
+<p>Now run a script. You do not need Python on your computer.</p>
+<pre><code class="language-sh">echo 'print(&quot;hello from a container&quot;)' &gt; hello.py
+dunner do python hello.py
+</code></pre>
+<p>The first run downloads the image. Later runs start fast.</p>
+<h2 id="see-what-will-run">See what will run</h2>
+<p>Add <code>--dry-run</code>. Dunner prints the exact commands and runs nothing.</p>
+<pre><code class="language-sh">dunner do python hello.py --dry-run
+</code></pre>
+<h2 id="next">Next</h2>
+<ul>
+<li><a href="recipes.html">Recipes</a>: more ready-made tasks</li>
+<li><a href="task-file.html">Task file</a>: write your own tasks</li>
+<li><a href="security.html">Security</a>: what a task can reach</li>
+</ul>
+<h2 id="podman">Podman</h2>
+<p>Set one variable and Dunner calls <code>podman</code> instead of <code>docker</code>:</p>
+<pre><code class="language-sh">export DUNNER_ENGINE=podman
+</code></pre>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="index.html">Home</a><a class="next" href="recipes.html">Recipes</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

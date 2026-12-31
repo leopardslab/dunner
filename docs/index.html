@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Home</title>
+<meta name="description" content="Run any tool without installing it.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body class="home">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="index.html"><img src="logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="getting-started.html">Get started</a>
+    <a href="recipes.html">Recipes</a>
+    <a href="agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="index.html" aria-current="page">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="recipes.html">Recipes</a></li>
+<li><a href="agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="task-file.html">Task file</a></li>
+<li><a href="cli.html">Commands</a></li>
+<li><a href="security.html">Security</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="dev/index.html">Developer guide</a></li>
+<li><a href="dev/architecture.html">Architecture</a></li>
+<li><a href="dev/sdk.html">SDK</a></li>
+<li><a href="dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>Run any tool without installing it.</h1>
+<p class="lead">Dunner runs your project's tools in containers. You, or your AI agent, add a task with one command. Then you run it.</p>
+<pre><code class="language-sh">dunner add ffmpeg
+dunner do ffmpeg -i in.mp4 out.gif</code></pre>
+<p class="actions">
+  <a class="button" href="getting-started.html">Get started</a>
+  <a href="#agent">Copy the prompt for your AI agent</a>
+</p>
+<p class="note">You need Docker or Podman. For Podman, set <code>DUNNER_ENGINE=podman</code>. Dunner is at an early stage: version 3.0.0 is a new rewrite in the Blood language.</p>
+
+<h2 id="agent">Using an AI agent?</h2>
+<p>Paste this into your agent's chat.</p>
+<pre class="wrap"><code class="language-text">Use Dunner to run this project's tools in containers. Do not install those tools on my computer.
+1. Read https://leopardslab.github.io/dunner/agents.html
+2. Run "dunner tasks" and "dunner recipes".
+3. Before you run a new task, run it with --dry-run and tell me what it will do.</code></pre>
+<p>To save the rules in your project, run this once:</p>
+<pre><code class="language-sh">dunner guide &gt;&gt; AGENTS.md</code></pre>
+<p><a href="agents.html">Read the guide for agents</a></p>
+
+<h2>How it works</h2>
+<h3>1. Add a task</h3>
+<p><code>dunner add ffmpeg</code> writes this to a file named <code>.dunner.yaml</code>:</p>
+<pre><code class="language-yaml"># Run a task with:  dunner do &lt;task&gt;
+tasks:
+  ffmpeg:
+    description: "Convert media: dunner do ffmpeg -i in.mp4 out.gif"
+    steps:
+    - image: "linuxserver/ffmpeg:version-7.1-cli"
+      command: ["ffmpeg", "$@"]
+      network: false</code></pre>
+<p>It is a plain text file. You can read it, edit it and commit it.</p>
+
+<h3>2. Look before you run</h3>
+<p>A dry run shows the container command. Nothing starts.</p>
+<pre><code class="language-sh">dunner do ffmpeg -i in.mp4 out.gif --dry-run</code></pre>
+
+<h3>3. Run it</h3>
+<pre><code class="language-sh">dunner do ffmpeg -i in.mp4 out.gif</code></pre>
+<p>The first run downloads the image, so it takes longer.</p>
+
+<h2>Find a tool, or bring your own</h2>
+<p>Recipes are ready-made tasks. There are recipes for ffmpeg, pandoc, prettier, shellcheck, gitleaks and more.</p>
+<pre><code class="language-sh">dunner recipes</code></pre>
+<p>No recipe for your tool? Give Dunner an image and a command.</p>
+<pre><code class="language-sh">dunner add lint --image node:24-alpine -- npx eslint .
+dunner do lint</code></pre>
+<p><a href="recipes.html">See all recipes</a></p>
+
+<h2>What a task can touch</h2>
+<ul>
+  <li>It <strong>can read and change files</strong> in your project folder.</li>
+  <li>Some recipes, like ffmpeg, run with <strong>no network</strong>.</li>
+  <li>A task you add with <code>--image</code> has network access.</li>
+</ul>
+<p>A container is not a perfect wall. <a href="security.html">Read about security</a> before you run code you do not trust.</p>
+
+<h2>Read next</h2>
+<ul>
+  <li><a href="getting-started.html">Get started</a>: install Dunner and run your first task.</li>
+  <li><a href="task-file.html">Task file</a>: everything you can put in <code>.dunner.yaml</code>.</li>
+  <li><a href="dev/index.html">Developer docs</a>: work on Dunner itself.</li>
+</ul>
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

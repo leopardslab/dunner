@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Security</title>
+<meta name="description" content="What a task can and cannot reach.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="index.html"><img src="logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="getting-started.html">Get started</a>
+    <a href="recipes.html">Recipes</a>
+    <a href="agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="recipes.html">Recipes</a></li>
+<li><a href="agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="task-file.html">Task file</a></li>
+<li><a href="cli.html">Commands</a></li>
+<li><a href="security.html" aria-current="page">Security</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="dev/index.html">Developer guide</a></li>
+<li><a href="dev/architecture.html">Architecture</a></li>
+<li><a href="dev/sdk.html">SDK</a></li>
+<li><a href="dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>Security</h1>
+<p>A container limits what a tool can reach. It is <strong>not</strong> a perfect sandbox.</p>
+<h2 id="read-this-first">Read this first</h2>
+<p>A <code>.dunner.yaml</code> file is code. A task file from a stranger can mount your folders, send data out, or delete project files. Read it, or run <code>--dry-run</code>, before you run it.</p>
+<h2 id="what-a-task-can-reach">What a task can reach</h2>
+<table>
+<thead>
+<tr>
+<th>Thing</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Your project folder</td>
+<td>Read and write</td>
+</tr>
+<tr>
+<td>Other folders on your computer</td>
+<td>No access, unless the file lists them under <code>mounts</code></td>
+</tr>
+<tr>
+<td>Your shell variables</td>
+<td>Not passed, unless the file asks by name</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>On. Off with <code>network: false</code>.</td>
+</tr>
+<tr>
+<td>Ports</td>
+<td>Closed. Published ports listen only on your computer (<code>127.0.0.1</code>).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="what-dunner-does-for-you">What Dunner does for you</h2>
+<ul>
+<li>Runs the container as your user, not as root.</li>
+<li>Sets <code>no-new-privileges</code>, so a program cannot gain more rights inside the container.</li>
+<li>Passes variables from your computer to the container by name, so their values are not visible in the process list.</li>
+<li>Shows <code>$NAME</code> instead of the value in <code>--dry-run</code>.</li>
+<li>Never adds <code>--privileged</code> and never mounts the Docker socket by itself.</li>
+<li>Refuses to mount <code>/</code> or your home folder as the project.</li>
+<li>Ships recipes inside the program. Nothing is downloaded and run when you add one.</li>
+</ul>
+<h2 id="what-dunner-does-not-do">What Dunner does not do</h2>
+<ul>
+<li>It does not stop a task file from mounting a sensitive folder. It only shows it in <code>--dry-run</code>.</li>
+<li>It does not check that an image is safe. Use images from publishers you trust.</li>
+<li>A value printed by your own command appears in the output.</li>
+<li>A version tag such as <code>node:24-alpine</code> can change over time. To freeze it, use a digest: <code>image: node@sha256:...</code>.</li>
+<li>Variables named like <code>PATH</code>, <code>HOME</code> or <code>DOCKER_*</code> are passed on the command line, so they can be seen in the process list.</li>
+</ul>
+<h2 id="the-language">The language</h2>
+<p>Dunner is written in <a href="https://blood-lang.org/">Blood</a>, which calls itself early pre-alpha. Dunner does not use Blood's cryptography or TLS packages.</p>
+<h2 id="report-a-problem">Report a problem</h2>
+<p>Open an issue at <a href="https://github.com/leopardslab/dunner/issues">github.com/leopardslab/dunner</a>. For a security hole, use the private &quot;Report a vulnerability&quot; button on the Security tab, if it is there, or contact a maintainer directly.</p>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="cli.html">Commands</a><a class="next" href="troubleshooting.html">Troubleshooting</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

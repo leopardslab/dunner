@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Recipes</title>
+<meta name="description" content="Ready-made tasks you can add with one command.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="index.html"><img src="logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="getting-started.html">Get started</a>
+    <a href="recipes.html">Recipes</a>
+    <a href="agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="recipes.html" aria-current="page">Recipes</a></li>
+<li><a href="agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="task-file.html">Task file</a></li>
+<li><a href="cli.html">Commands</a></li>
+<li><a href="security.html">Security</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="dev/index.html">Developer guide</a></li>
+<li><a href="dev/architecture.html">Architecture</a></li>
+<li><a href="dev/sdk.html">SDK</a></li>
+<li><a href="dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>Recipes</h1>
+<p>A recipe is a ready-made task. It is built into Dunner. Adding one needs no download and runs nothing.</p>
+<pre><code class="language-sh">dunner recipes              # list them
+dunner add ffmpeg           # add one to .dunner.yaml
+dunner add node --name deps # add one under another name
+</code></pre>
+<p>After you add a recipe, it is a normal task in your file. You can change it.</p>
+<h2 id="languages-and-packages">Languages and packages</h2>
+<table>
+<thead>
+<tr>
+<th>Recipe</th>
+<th>What it does</th>
+<th>Run it like this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>node</code></td>
+<td>Install npm packages</td>
+<td><code>dunner do node</code></td>
+</tr>
+<tr>
+<td><code>node-dev</code></td>
+<td>Start the npm dev server on port 3000</td>
+<td><code>dunner do node-dev</code></td>
+</tr>
+<tr>
+<td><code>bun</code></td>
+<td>Install packages with Bun</td>
+<td><code>dunner do bun</code></td>
+</tr>
+<tr>
+<td><code>python</code></td>
+<td>Run a Python script</td>
+<td><code>dunner do python main.py</code></td>
+</tr>
+<tr>
+<td><code>pytest</code></td>
+<td>Install requirements and run tests</td>
+<td><code>dunner do pytest</code></td>
+</tr>
+<tr>
+<td><code>go-test</code></td>
+<td>Run Go tests</td>
+<td><code>dunner do go-test</code></td>
+</tr>
+<tr>
+<td><code>rust-test</code></td>
+<td>Run Rust tests</td>
+<td><code>dunner do rust-test</code></td>
+</tr>
+<tr>
+<td><code>maven</code></td>
+<td>Build a Java project</td>
+<td><code>dunner do maven</code></td>
+</tr>
+<tr>
+<td><code>ruby</code></td>
+<td>Run a Ruby script</td>
+<td><code>dunner do ruby main.rb</code></td>
+</tr>
+<tr>
+<td><code>php</code></td>
+<td>Run a PHP script</td>
+<td><code>dunner do php index.php</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="code-checks">Code checks</h2>
+<table>
+<thead>
+<tr>
+<th>Recipe</th>
+<th>What it does</th>
+<th>Run it like this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prettier</code></td>
+<td>Format files with Prettier</td>
+<td><code>dunner do prettier</code></td>
+</tr>
+<tr>
+<td><code>shellcheck</code></td>
+<td>Find mistakes in shell scripts (no network)</td>
+<td><code>dunner do shellcheck run.sh</code></td>
+</tr>
+<tr>
+<td><code>hadolint</code></td>
+<td>Check a Dockerfile (no network)</td>
+<td><code>dunner do hadolint Dockerfile</code></td>
+</tr>
+<tr>
+<td><code>gitleaks</code></td>
+<td>Look for leaked passwords and keys (no network)</td>
+<td><code>dunner do gitleaks</code></td>
+</tr>
+<tr>
+<td><code>terraform-fmt</code></td>
+<td>Format Terraform files (no network)</td>
+<td><code>dunner do terraform-fmt</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="files-and-media">Files and media</h2>
+<table>
+<thead>
+<tr>
+<th>Recipe</th>
+<th>What it does</th>
+<th>Run it like this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ffmpeg</code></td>
+<td>Convert audio and video (no network)</td>
+<td><code>dunner do ffmpeg -i in.mp4 out.gif</code></td>
+</tr>
+<tr>
+<td><code>imagemagick</code></td>
+<td>Resize and convert images (no network)</td>
+<td><code>dunner do imagemagick in.png -resize 50% out.png</code></td>
+</tr>
+<tr>
+<td><code>pandoc</code></td>
+<td>Convert documents (no network)</td>
+<td><code>dunner do pandoc README.md -o readme.html</code></td>
+</tr>
+<tr>
+<td><code>mermaid</code></td>
+<td>Draw a diagram from text (no network)</td>
+<td><code>dunner do mermaid flow.mmd flow.svg</code></td>
+</tr>
+<tr>
+<td><code>yq</code></td>
+<td>Read values from YAML files (no network)</td>
+<td><code>dunner do yq .name app.yaml</code></td>
+</tr>
+</tbody>
+</table>
+<p>&quot;No network&quot; means the container cannot reach the internet or your local network.</p>
+<h2 id="good-to-know">Good to know</h2>
+<ul>
+<li>Downloaded packages are not cached between runs, unless the tool writes them into your project folder (<code>node_modules</code> does).</li>
+<li><code>gitleaks</code> scans every file in the folder, including downloaded packages. It can report test keys from them.</li>
+<li>Recipes pin an image version. To upgrade, edit the <code>image</code> line.</li>
+</ul>
+<h2 id="no-recipe-for-your-tool">No recipe for your tool?</h2>
+<p>Add your own with any public image:</p>
+<pre><code class="language-sh">dunner add lint --image node:24-alpine -- npx --yes eslint@9 .
+dunner do lint
+</code></pre>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="getting-started.html">Getting started</a><a class="next" href="agents.html">For AI agents</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

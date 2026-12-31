@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Commands</title>
+<meta name="description" content="Every command and flag.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="index.html"><img src="logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="getting-started.html">Get started</a>
+    <a href="recipes.html">Recipes</a>
+    <a href="agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="recipes.html">Recipes</a></li>
+<li><a href="agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="task-file.html">Task file</a></li>
+<li><a href="cli.html" aria-current="page">Commands</a></li>
+<li><a href="security.html">Security</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="dev/index.html">Developer guide</a></li>
+<li><a href="dev/architecture.html">Architecture</a></li>
+<li><a href="dev/sdk.html">SDK</a></li>
+<li><a href="dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>Commands</h1>
+<pre><code class="language-text">dunner &lt;command&gt; [flags]
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+<th>Other names</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>do &lt;task&gt; [args]</code></td>
+<td>Run a task</td>
+<td></td>
+</tr>
+<tr>
+<td><code>tasks</code></td>
+<td>List tasks</td>
+<td><code>list</code>, <code>ls</code></td>
+</tr>
+<tr>
+<td><code>recipes</code></td>
+<td>List recipes</td>
+<td><code>list-recipes</code></td>
+</tr>
+<tr>
+<td><code>add &lt;recipe&gt;</code></td>
+<td>Add a recipe to the task file</td>
+<td></td>
+</tr>
+<tr>
+<td><code>add &lt;name&gt; --image &lt;image&gt; -- &lt;command&gt;</code></td>
+<td>Add your own task</td>
+<td></td>
+</tr>
+<tr>
+<td><code>init [recipe]</code></td>
+<td>Create a new task file (default recipe: <code>node</code>)</td>
+<td><code>i</code></td>
+</tr>
+<tr>
+<td><code>validate</code></td>
+<td>Check the task file</td>
+<td><code>v</code></td>
+</tr>
+<tr>
+<td><code>doctor</code></td>
+<td>Check that the container engine works</td>
+<td></td>
+</tr>
+<tr>
+<td><code>guide</code></td>
+<td>Print instructions for AI agents</td>
+<td></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>Print the version</td>
+<td></td>
+</tr>
+<tr>
+<td><code>help</code></td>
+<td>Print help</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h2 id="flags-for-do">Flags for <code>do</code></h2>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--dry-run</code></td>
+<td>Show the commands. Run nothing.</td>
+</tr>
+<tr>
+<td><code>--verbose</code>, <code>-v</code></td>
+<td>Show image download progress</td>
+</tr>
+<tr>
+<td><code>--async</code>, <code>-A</code></td>
+<td>Run all steps at the same time. Output appears when each step ends.</td>
+</tr>
+<tr>
+<td><code>--force-pull</code></td>
+<td>Download images again</td>
+</tr>
+</tbody>
+</table>
+<p>Use <code>--async</code> only when the steps do not depend on each other. It is for text output: binary output can be damaged.</p>
+<p>After the task name, <code>--</code> keeps the next Dunner flag for the task. Any other <code>--</code> goes to the tool, so <code>dunner do rust-test -- --nocapture</code> works if the task passes <code>&quot;$@&quot;</code>.</p>
+<h2 id="flags-for-add">Flags for <code>add</code></h2>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--name</code></td>
+<td>Name for an added recipe</td>
+</tr>
+<tr>
+<td><code>--image</code></td>
+<td>Image for your own task</td>
+</tr>
+<tr>
+<td><code>--port</code></td>
+<td>Publish a port. You can repeat it.</td>
+</tr>
+<tr>
+<td><code>--no-network</code></td>
+<td>Turn the network off</td>
+</tr>
+<tr>
+<td><code>--description</code></td>
+<td>Text shown by <code>dunner tasks</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="flags-for-all-commands">Flags for all commands</h2>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--task-file</code>, <code>-t</code></td>
+<td><code>.dunner.yaml</code></td>
+<td>Which task file to use</td>
+</tr>
+<tr>
+<td><code>--env-file</code>, <code>-e</code></td>
+<td><code>.env</code></td>
+<td>File with variables</td>
+</tr>
+<tr>
+<td><code>--context</code>, <code>-C</code></td>
+<td>current folder</td>
+<td>Folder mounted at <code>/dunner</code></td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td></td>
+<td>Output for programs: <code>tasks</code>, <code>recipes</code>, <code>validate</code>, <code>do --dry-run</code></td>
+</tr>
+</tbody>
+</table>
+<p>The mounted folder is the one you run Dunner in, not the folder of the task file. Use <code>-C</code> to change it.</p>
+<h2 id="environment-variables">Environment variables</h2>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DUNNER_ENGINE</code></td>
+<td>Container program. Default <code>docker</code>.</td>
+</tr>
+<tr>
+<td><code>UID</code>, <code>GID</code></td>
+<td>Override the user inside containers</td>
+</tr>
+</tbody>
+</table>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="task-file.html">Task file</a><a class="next" href="security.html">Security</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

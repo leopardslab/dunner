@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Developer guide</title>
+<meta name="description" content="Build, test and change Dunner.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="../index.html"><img src="../logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../recipes.html">Recipes</a>
+    <a href="../agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="../index.html">Home</a></li>
+<li><a href="../getting-started.html">Getting started</a></li>
+<li><a href="../recipes.html">Recipes</a></li>
+<li><a href="../agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="../task-file.html">Task file</a></li>
+<li><a href="../cli.html">Commands</a></li>
+<li><a href="../security.html">Security</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
+<li><a href="../migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="../dev/index.html" aria-current="page">Developer guide</a></li>
+<li><a href="../dev/architecture.html">Architecture</a></li>
+<li><a href="../dev/sdk.html">SDK</a></li>
+<li><a href="../dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>Developer guide</h1>
+<h2 id="set-up">Set up</h2>
+<p>You need <code>git</code>. On macOS, install the Command Line Tools. On Linux, install <code>clang</code> 16 or newer and <code>lld</code>.</p>
+<pre><code class="language-sh">curl -fsSL https://blood-lang.org/install.sh | sh
+export PATH=&quot;$HOME/.blood/bin:$PATH&quot;
+git clone https://github.com/leopardslab/dunner.git
+cd dunner
+</code></pre>
+<h2 id="daily-commands">Daily commands</h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>blood check</code></td>
+<td>Type check</td>
+</tr>
+<tr>
+<td><code>blood test</code></td>
+<td>Run all tests. They need no Docker.</td>
+</tr>
+<tr>
+<td><code>blood test -k follow</code></td>
+<td>Run tests whose name has &quot;follow&quot;</td>
+</tr>
+<tr>
+<td><code>blood lint</code></td>
+<td>Style and safety hints</td>
+</tr>
+<tr>
+<td><code>blood build dunnercli.main --release -o dunner</code></td>
+<td>Build the program</td>
+</tr>
+<tr>
+<td><code>blood run sitegen.main</code></td>
+<td>Rebuild this website</td>
+</tr>
+<tr>
+<td><code>blood guide</code></td>
+<td>The Blood language guide</td>
+</tr>
+</tbody>
+</table>
+<h2 id="folders">Folders</h2>
+<pre><code class="language-text">pkg/dunner/            domain: task model and rules (pure)
+pkg/dunner/app/        use cases and ports
+pkg/dunner/adapters/   YAML, .env, files, Docker
+apps/dunnercli/        the command line program
+tools/sitegen/         builds docs/ from site/
+site/content/          documentation pages (edit these)
+site/theme/            website layout and style
+docs/                  generated website (do not edit by hand)
+</code></pre>
+<h2 id="make-a-change">Make a change</h2>
+<ol>
+<li>Write a test next to the code (<code>*_tests.blood</code>).</li>
+<li>Change the code.</li>
+<li>Run <code>blood check</code> and <code>blood test</code>.</li>
+<li>If you changed behaviour, update the page in <code>site/content/</code> and run <code>blood run sitegen.main</code>.</li>
+<li>Open a pull request.</li>
+</ol>
+<h3 id="add-a-recipe">Add a recipe</h3>
+<ol>
+<li>Add it to <code>pkg/dunner/recipes.blood</code>. Pin the image version.</li>
+<li>Run it for real once.</li>
+<li>Add a row to <code>site/content/recipes.md</code>.</li>
+</ol>
+<h2 id="writing-style">Writing style</h2>
+<p>Use short sentences and common words. Put the answer first. Show a command when you can.</p>
+<h2 id="release">Release</h2>
+<p>Push a tag such as <code>v3.0.0</code>. GitHub Actions builds the programs and creates the release.</p>
+<h2 id="read-next">Read next</h2>
+<ul>
+<li><a href="architecture.html">Architecture</a></li>
+<li><a href="sdk.html">SDK</a></li>
+<li><a href="decisions.html">Decisions</a></li>
+</ul>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../migrating.html">Moving from 2.x</a><a class="next" href="../dev/architecture.html">Architecture</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="../dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

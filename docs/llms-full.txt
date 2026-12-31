@@ -1,0 +1,788 @@
+# Getting started
+
+Dunner runs tools inside containers. You do not install the tools. You only need Docker and Dunner.
+
+## Before you start
+
+Install one container engine and start it:
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/), [OrbStack](https://orbstack.dev/) (macOS), or Docker Engine (Linux)
+- [Podman](https://podman.io/) also works in principle. It is not tested yet. See [Podman](#podman).
+
+Dunner runs on macOS and Linux. On Windows, use WSL 2. There is no native Windows build.
+
+## Install
+
+Version 3.0 has no published release yet. Build it from source. It takes a few minutes.
+
+You also need:
+
+- **macOS:** the Command Line Tools (`xcode-select --install`)
+- **Linux:** `git`, `clang` 16 or newer, and `lld`
+
+On Linux, the built program needs glibc 2.34 or newer (for example Ubuntu 22.04 or Debian 12). It does not run on Alpine. Release files will be for Linux (x86_64, arm64) and Apple silicon Macs. Intel Macs are not supported by the Blood compiler.
+
+```sh
+# 1. Install the Blood compiler
+curl -fsSL https://blood-lang.org/install.sh | sh
+export PATH="$HOME/.blood/bin:$PATH"
+
+# 2. Build Dunner
+git clone https://github.com/leopardslab/dunner.git
+cd dunner
+BLOOD_TOOLCHAIN_AUTO=1 blood build dunnercli.main --release -o dunner
+
+# 3. Put it on your PATH
+mkdir -p ~/.local/bin
+mv dunner ~/.local/bin/
+```
+
+`BLOOD_TOOLCHAIN_AUTO=1` lets Blood download the exact compiler version this project needs.
+
+If your shell says `dunner: command not found`, add `~/.local/bin` to your `PATH`.
+
+After the first release, this one line will also work:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/leopardslab/dunner/master/install.sh | sh
+```
+
+## Check your setup
+
+```sh
+dunner doctor
+```
+
+Every line should start with `ok`. A `note` line is information, not an error.
+
+## Your first task
+
+Go to your project folder. Then add a task:
+
+```sh
+dunner add python
+```
+
+This creates `.dunner.yaml`:
+
+```yaml
+# Run a task with:  dunner do <task>
+tasks:
+  python:
+    description: "Run a Python script: dunner do python main.py"
+    steps:
+    - image: "python:3.13-slim"
+      command: ["python", "$@"]
+```
+
+Now run a script. You do not need Python on your computer.
+
+```sh
+echo 'print("hello from a container")' > hello.py
+dunner do python hello.py
+```
+
+The first run downloads the image. Later runs start fast.
+
+## See what will run
+
+Add `--dry-run`. Dunner prints the exact commands and runs nothing.
+
+```sh
+dunner do python hello.py --dry-run
+```
+
+## Next
+
+- [Recipes](recipes.md): more ready-made tasks
+- [Task file](task-file.md): write your own tasks
+- [Security](security.md): what a task can reach
+
+## Podman
+
+Set one variable and Dunner calls `podman` instead of `docker`:
+
+```sh
+export DUNNER_ENGINE=podman
+```
+
+# Recipes
+
+A recipe is a ready-made task. It is built into Dunner. Adding one needs no download and runs nothing.
+
+```sh
+dunner recipes              # list them
+dunner add ffmpeg           # add one to .dunner.yaml
+dunner add node --name deps # add one under another name
+```
+
+After you add a recipe, it is a normal task in your file. You can change it.
+
+## Languages and packages
+
+| Recipe | What it does | Run it like this |
+| --- | --- | --- |
+| `node` | Install npm packages | `dunner do node` |
+| `node-dev` | Start the npm dev server on port 3000 | `dunner do node-dev` |
+| `bun` | Install packages with Bun | `dunner do bun` |
+| `python` | Run a Python script | `dunner do python main.py` |
+| `pytest` | Install requirements and run tests | `dunner do pytest` |
+| `go-test` | Run Go tests | `dunner do go-test` |
+| `rust-test` | Run Rust tests | `dunner do rust-test` |
+| `maven` | Build a Java project | `dunner do maven` |
+| `ruby` | Run a Ruby script | `dunner do ruby main.rb` |
+| `php` | Run a PHP script | `dunner do php index.php` |
+
+## Code checks
+
+| Recipe | What it does | Run it like this |
+| --- | --- | --- |
+| `prettier` | Format files with Prettier | `dunner do prettier` |
+| `shellcheck` | Find mistakes in shell scripts (no network) | `dunner do shellcheck run.sh` |
+| `hadolint` | Check a Dockerfile (no network) | `dunner do hadolint Dockerfile` |
+| `gitleaks` | Look for leaked passwords and keys (no network) | `dunner do gitleaks` |
+| `terraform-fmt` | Format Terraform files (no network) | `dunner do terraform-fmt` |
+
+## Files and media
+
+| Recipe | What it does | Run it like this |
+| --- | --- | --- |
+| `ffmpeg` | Convert audio and video (no network) | `dunner do ffmpeg -i in.mp4 out.gif` |
+| `imagemagick` | Resize and convert images (no network) | `dunner do imagemagick in.png -resize 50% out.png` |
+| `pandoc` | Convert documents (no network) | `dunner do pandoc README.md -o readme.html` |
+| `mermaid` | Draw a diagram from text (no network) | `dunner do mermaid flow.mmd flow.svg` |
+| `yq` | Read values from YAML files (no network) | `dunner do yq .name app.yaml` |
+
+"No network" means the container cannot reach the internet or your local network.
+
+## Good to know
+
+- Downloaded packages are not cached between runs, unless the tool writes them into your project folder (`node_modules` does).
+- `gitleaks` scans every file in the folder, including downloaded packages. It can report test keys from them.
+- Recipes pin an image version. To upgrade, edit the `image` line.
+
+## No recipe for your tool?
+
+Add your own with any public image:
+
+```sh
+dunner add lint --image node:24-alpine -- npx --yes eslint@9 .
+dunner do lint
+```
+
+# For AI agents
+
+This page is for coding agents, and for people who work with them.
+
+## Tell your agent once
+
+Run this in your project. It adds the instructions to `AGENTS.md`:
+
+```sh
+dunner guide >> AGENTS.md
+```
+
+For Claude Code, use `CLAUDE.md` instead.
+
+## Rules for agents
+
+1. Do not install tools on the host. No `brew`, `apt`, `npm -g` or `pip install`.
+2. Add a Dunner task instead.
+3. Pin image versions. Never use `latest`.
+4. Before you run a task for the first time, use `--dry-run` and show the user the result.
+5. Do not add mounts of the home folder, `~/.ssh`, cloud credentials or the Docker socket, unless the user asks for it.
+
+## The steps
+
+```sh
+dunner tasks --json                 # tasks that already exist
+dunner recipes --json               # ready-made tasks
+dunner add ffmpeg                   # add a recipe
+dunner add lint --image node:24-alpine -- npx --yes eslint@9 .
+dunner validate --json              # check the file
+dunner do lint --dry-run --json     # see what will run
+dunner do lint                      # run it
+```
+
+Dunner never asks questions and never waits for input.
+
+## Output to parse
+
+`dunner tasks --json`
+
+```json
+{"file":"/work/.dunner.yaml","tasks":[{"name":"lint","description":"","steps":1}]}
+```
+
+`dunner validate --json`
+
+```json
+{"ok":false,"file":"/work/.dunner.yaml","problems":[{"at":"task 'x', step 1","message":"unknown key 'imge'"}]}
+```
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success |
+| 1 | Dunner could not run it (bad file, Docker not running), or the tool itself exited with 1 |
+| 2 | The command line was wrong |
+| other | The exit code of your tool |
+
+Messages from Dunner go to standard error and start with `dunner:` or `==>`.
+
+## Things that surprise agents
+
+- The project folder is `/dunner` inside the container.
+- Each step is a new container. Only files in the project folder move from one step to the next.
+- Flags for Dunner go before the task name. After the name, words belong to the task. The exceptions are `--dry-run`, `--verbose`, `--async` and `--force-pull`. To give one of these to the task, put `--` first. Any other `--` is passed to your tool.
+- Tools cannot read piped input. Give them a file.
+
+Machine-readable docs: [llms.txt](llms.txt) and [llms-full.txt](llms-full.txt).
+
+# Task file
+
+Dunner reads `.dunner.yaml`. If it is not in the current folder, Dunner looks in the parent folders.
+
+## A full example
+
+```yaml
+envs:                          # for every task
+  - APP_ENV=dev
+
+tasks:
+  test:
+    description: Run the tests
+    steps:
+      - name: unit
+        image: node:24-alpine
+        commands:
+          - ["npm", "ci"]
+          - ["npm", "test"]
+
+  deploy:
+    envs:
+      - AWS_ACCESS_KEY_ID=`$AWS_KEY`
+    steps:
+      - follow: test
+      - image: amazon/aws-cli:2.22.0
+        command: ["aws", "s3", "sync", "dist", "s3://$1"]
+```
+
+Run it with `dunner do deploy my-bucket`.
+
+## Top level
+
+| Key | What it is |
+| --- | --- |
+| `tasks` | Your tasks, by name |
+| `envs` | Variables for every task, as `KEY=VALUE` |
+| `mounts` | Folders for every task |
+| `x-...` | Ignored. Use it to hold YAML anchors. |
+
+## Task
+
+| Key | What it is |
+| --- | --- |
+| `steps` | Required. They run in order. A failed step stops the task. |
+| `description` | Shown by `dunner tasks` |
+| `envs`, `mounts` | For every step of this task |
+
+A task name cannot contain spaces or start with `-`.
+
+## Step
+
+A step either runs a container, or follows another task.
+
+| Key | What it is |
+| --- | --- |
+| `image` | The container image |
+| `command` | One command, as a list: `["npm", "test"]` |
+| `commands` | Several commands. They share one container. |
+| `run` | A shell script. The image must have `sh`. |
+| `dir` | Working folder. A relative path starts at your project. |
+| `envs` | Variables, as `KEY=VALUE` |
+| `mounts` | Extra folders |
+| `ports` | `"3000"`, `"8080:3000"` or `"0.0.0.0:8080:3000"` |
+| `network` | `false` turns the network off |
+| `user` | `root`, a user id, or `uid:gid`. Default: you. |
+| `name` | A label shown while running |
+
+Use only one of `command`, `commands` or `run`.
+
+Every image must have `cat`. Dunner uses it to keep the container open while your commands run.
+
+Tools cannot read piped input (`echo x | dunner do ...`). Give them a file.
+
+The image's own entry point is not used. The first word of your command is the program that starts.
+
+## Follow
+
+```yaml
+- follow: build
+  args: ["prod"]
+  envs: ["MODE=release"]
+```
+
+`args` become `$1`, `$2` in the followed task. `envs` and `mounts` on this step win over the values in the followed task. They apply to that task only, not to tasks it follows in turn.
+
+## Arguments
+
+In `command` and `commands`:
+
+- `$1`, `$2` are replaced by the first and second argument.
+- A word that is exactly `$@` becomes all arguments.
+
+In `run`, they are normal shell variables. Dunner does not edit your script.
+
+```yaml
+- image: alpine:3.20
+  run: |
+    echo "Hello $1"
+    ls "$@"
+```
+
+Prefer `run` over `["sh", "-c", "... $1"]`. With the second form, an argument is pasted into the script and can run as code.
+
+## Variables from your computer
+
+Write `` `$NAME` `` with backticks. Dunner reads `NAME` from the `.env` file, then from your shell. The `.env` file wins.
+
+```yaml
+envs:
+  - API_TOKEN=`$API_TOKEN`
+```
+
+This works in `envs`, `mounts`, `ports`, `dir` and `user`. If the variable is missing or empty, Dunner stops and tells you.
+
+Your other shell variables are **not** passed into the container.
+
+If the same key is set in several places, the closest one wins: step, then `follow` step, then task, then file.
+
+## Mounts
+
+```yaml
+mounts:
+  - ./data:/data        # read-only
+  - ~/.npm:/tmp/.npm:w  # can write
+```
+
+The left side is a path on your computer. It must exist. The right side is a path in the container.
+
+Your project folder is always mounted at `/dunner`, and tasks can write to it.
+
+# Commands
+
+```text
+dunner <command> [flags]
+```
+
+| Command | What it does | Other names |
+| --- | --- | --- |
+| `do <task> [args]` | Run a task | |
+| `tasks` | List tasks | `list`, `ls` |
+| `recipes` | List recipes | `list-recipes` |
+| `add <recipe>` | Add a recipe to the task file | |
+| `add <name> --image <image> -- <command>` | Add your own task | |
+| `init [recipe]` | Create a new task file (default recipe: `node`) | `i` |
+| `validate` | Check the task file | `v` |
+| `doctor` | Check that the container engine works | |
+| `guide` | Print instructions for AI agents | |
+| `version` | Print the version | |
+| `help` | Print help | |
+
+## Flags for `do`
+
+| Flag | What it does |
+| --- | --- |
+| `--dry-run` | Show the commands. Run nothing. |
+| `--verbose`, `-v` | Show image download progress |
+| `--async`, `-A` | Run all steps at the same time. Output appears when each step ends. |
+| `--force-pull` | Download images again |
+
+Use `--async` only when the steps do not depend on each other. It is for text output: binary output can be damaged.
+
+After the task name, `--` keeps the next Dunner flag for the task. Any other `--` goes to the tool, so `dunner do rust-test -- --nocapture` works if the task passes `"$@"`.
+
+## Flags for `add`
+
+| Flag | What it does |
+| --- | --- |
+| `--name` | Name for an added recipe |
+| `--image` | Image for your own task |
+| `--port` | Publish a port. You can repeat it. |
+| `--no-network` | Turn the network off |
+| `--description` | Text shown by `dunner tasks` |
+
+## Flags for all commands
+
+| Flag | Default | What it does |
+| --- | --- | --- |
+| `--task-file`, `-t` | `.dunner.yaml` | Which task file to use |
+| `--env-file`, `-e` | `.env` | File with variables |
+| `--context`, `-C` | current folder | Folder mounted at `/dunner` |
+| `--json` | | Output for programs: `tasks`, `recipes`, `validate`, `do --dry-run` |
+
+The mounted folder is the one you run Dunner in, not the folder of the task file. Use `-C` to change it.
+
+## Environment variables
+
+| Variable | What it does |
+| --- | --- |
+| `DUNNER_ENGINE` | Container program. Default `docker`. |
+| `UID`, `GID` | Override the user inside containers |
+
+# Security
+
+A container limits what a tool can reach. It is **not** a perfect sandbox.
+
+## Read this first
+
+A `.dunner.yaml` file is code. A task file from a stranger can mount your folders, send data out, or delete project files. Read it, or run `--dry-run`, before you run it.
+
+## What a task can reach
+
+| Thing | Default |
+| --- | --- |
+| Your project folder | Read and write |
+| Other folders on your computer | No access, unless the file lists them under `mounts` |
+| Your shell variables | Not passed, unless the file asks by name |
+| Network | On. Off with `network: false`. |
+| Ports | Closed. Published ports listen only on your computer (`127.0.0.1`). |
+
+## What Dunner does for you
+
+- Runs the container as your user, not as root.
+- Sets `no-new-privileges`, so a program cannot gain more rights inside the container.
+- Passes variables from your computer to the container by name, so their values are not visible in the process list.
+- Shows `$NAME` instead of the value in `--dry-run`.
+- Never adds `--privileged` and never mounts the Docker socket by itself.
+- Refuses to mount `/` or your home folder as the project.
+- Ships recipes inside the program. Nothing is downloaded and run when you add one.
+
+## What Dunner does not do
+
+- It does not stop a task file from mounting a sensitive folder. It only shows it in `--dry-run`.
+- It does not check that an image is safe. Use images from publishers you trust.
+- A value printed by your own command appears in the output.
+- A version tag such as `node:24-alpine` can change over time. To freeze it, use a digest: `image: node@sha256:...`.
+- Variables named like `PATH`, `HOME` or `DOCKER_*` are passed on the command line, so they can be seen in the process list.
+
+## The language
+
+Dunner is written in [Blood](https://blood-lang.org/), which calls itself early pre-alpha. Dunner does not use Blood's cryptography or TLS packages.
+
+## Report a problem
+
+Open an issue at [github.com/leopardslab/dunner](https://github.com/leopardslab/dunner/issues). For a security hole, use the private "Report a vulnerability" button on the Security tab, if it is there, or contact a maintainer directly.
+
+# Troubleshooting
+
+Start with:
+
+```sh
+dunner doctor
+```
+
+## 'docker' is installed but not running
+
+Start Docker Desktop, OrbStack, or the Docker service. On Linux you may need to add your user to the `docker` group.
+
+## Permission denied inside the container
+
+The task runs as your user. Some tools need root, for example `apk add` or `apt-get`. Add `user: root` to the step. Files it creates in your project may then belong to root.
+
+## exec: not found
+
+The program is not in the image, or not on its `PATH`. Check the image documentation. You can also write the full path.
+
+## The task cannot reach the internet
+
+The step has `network: false`. Remove that line if the tool needs the network.
+
+## I cannot open my dev server
+
+Publish the port, and make the server listen on `0.0.0.0` inside the container:
+
+```yaml
+- image: node:24-alpine
+  command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+  ports: ["3000"]
+```
+
+## My files disappeared after the task
+
+Only files in the project folder (`/dunner`) are kept. Everything else is removed with the container.
+
+## Every run downloads packages again
+
+Keep the cache in your project, or mount a cache folder that already exists:
+
+```yaml
+mounts:
+  - ~/.cache/pip:/tmp/.cache/pip:w
+```
+
+## unknown flag
+
+Flags for your tool go after the task name: `dunner do mytask --my-flag`.
+
+# Moving from 2.x
+
+Version 3.0 is a full rewrite from Go to Blood. **Your `.dunner.yaml` should work as it is.** Check it:
+
+```sh
+dunner validate
+```
+
+## Stricter checks
+
+These were ignored or half-working before. Now they are errors:
+
+- Unknown or misspelled keys
+- Tasks that follow each other in a circle
+- A missing `$1` argument in a followed task
+
+A failed followed task now stops the run.
+
+## Changed
+
+| 2.x | 3.0 |
+| --- | --- |
+| Talked to the Docker API | Calls the `docker` command, so it must be installed |
+| Ran as your user id | Runs as your user id and group id |
+| `HOME` unset for normal users | `HOME=/tmp` |
+| `init <recipe>` downloaded from the cookbook | Recipes are built in |
+| Recipe `preInstallCmd` ran on your computer | Removed |
+| `settings.yaml` and `DUNNER_*` settings | Removed, except `DUNNER_ENGINE` |
+| Env value could not contain `=` | It can |
+| Flags anywhere | Flags go before the task name (see [Commands](cli.md)) |
+
+## New
+
+`add`, `recipes`, `doctor`, `guide`, `--json`, `run:`, `$@`, `ports`, `network`, task descriptions, and Podman support through `DUNNER_ENGINE`.
+
+## Not carried over
+
+The Homebrew, Snap, deb and rpm packages are not built for 3.0 yet. The [GoCD plugin](https://github.com/leopardslab/dunner-gocd-plugin) has not been tested with 3.0.
+
+The old Go code stays in the Git history.
+
+# Developer guide
+
+## Set up
+
+You need `git`. On macOS, install the Command Line Tools. On Linux, install `clang` 16 or newer and `lld`.
+
+```sh
+curl -fsSL https://blood-lang.org/install.sh | sh
+export PATH="$HOME/.blood/bin:$PATH"
+git clone https://github.com/leopardslab/dunner.git
+cd dunner
+```
+
+## Daily commands
+
+| Command | What it does |
+| --- | --- |
+| `blood check` | Type check |
+| `blood test` | Run all tests. They need no Docker. |
+| `blood test -k follow` | Run tests whose name has "follow" |
+| `blood lint` | Style and safety hints |
+| `blood build dunnercli.main --release -o dunner` | Build the program |
+| `blood run sitegen.main` | Rebuild this website |
+| `blood guide` | The Blood language guide |
+
+## Folders
+
+```text
+pkg/dunner/            domain: task model and rules (pure)
+pkg/dunner/app/        use cases and ports
+pkg/dunner/adapters/   YAML, .env, files, Docker
+apps/dunnercli/        the command line program
+tools/sitegen/         builds docs/ from site/
+site/content/          documentation pages (edit these)
+site/theme/            website layout and style
+docs/                  generated website (do not edit by hand)
+```
+
+## Make a change
+
+1. Write a test next to the code (`*_tests.blood`).
+2. Change the code.
+3. Run `blood check` and `blood test`.
+4. If you changed behaviour, update the page in `site/content/` and run `blood run sitegen.main`.
+5. Open a pull request.
+
+### Add a recipe
+
+1. Add it to `pkg/dunner/recipes.blood`. Pin the image version.
+2. Run it for real once.
+3. Add a row to `site/content/recipes.md`.
+
+## Writing style
+
+Use short sentences and common words. Put the answer first. Show a command when you can.
+
+## Release
+
+Push a tag such as `v3.0.0`. GitHub Actions builds the programs and creates the release.
+
+## Read next
+
+- [Architecture](architecture.md)
+- [SDK](sdk.md)
+- [Decisions](decisions.md)
+
+# Architecture
+
+Dunner follows Domain-Driven Design. The rules of task files are kept apart from Docker, YAML and the terminal.
+
+## Layers
+
+```text
+apps/dunnercli        reads the command line, wires everything together
+      |
+pkg/dunner/adapters   real YAML, files and Docker
+      |
+pkg/dunner/app        use cases, and the ports they need
+      |
+pkg/dunner            the domain: no files, no processes, no network
+```
+
+A layer can use the layers below it, never above. Each layer is its own Blood package, so the compiler enforces this.
+
+## Domain words
+
+| Word | Meaning |
+| --- | --- |
+| Task file | Everything in one `.dunner.yaml` |
+| Task | A named list of steps |
+| Step | Run a container, or follow another task |
+| Problem | A mistake in a task file, with its location |
+| Host | What planning may know about your computer |
+| Plan | The exact containers to run, fully resolved |
+| Recipe | A ready-made task |
+
+## How a run works
+
+1. `dunner.app.find_task_file` finds the file.
+2. The `Format` port turns YAML into a `TaskFile`.
+3. `dunner.validate` returns every problem.
+4. `dunner.plan` applies `follow`, arguments, variables and mounts. It is a pure function.
+5. `dunner.app.run` gives each planned step to the `Engine` port.
+
+`--dry-run` stops after step 4 and prints what the Docker adapter would run.
+
+## Ports
+
+Ports are Blood services. Adapters are layers that implement them.
+
+| Port | Real adapter | In tests |
+| --- | --- | --- |
+| `Files` | `HostFiles` | `HostFiles` on an in-memory disk |
+| `Format` | `YamlFormat` | `YamlFormat` |
+| `Engine` | `DockerEngine` | `FakeEngine` |
+| `Progress` | `ConsoleProgress` | `SilentProgress` |
+
+## The Docker adapter
+
+Each step gets one container, started with `docker run -i --rm --init --entrypoint cat`. It waits on an input pipe. Each command runs in it with `docker exec`. If Dunner dies, the pipe closes and the container removes itself.
+
+# SDK
+
+Dunner's core is three Blood packages. You can use them in your own program.
+
+| Package | Use it to |
+| --- | --- |
+| `dunner` | Model, validate and plan tasks. Pure code, no side effects. |
+| `dunner.app` | Run the use cases with your own adapters |
+| `dunner.adapters` | Read YAML and run Docker |
+
+The API is new. It can change before 3.1.
+
+## Add it
+
+In this repository's workspace, add a path dependency in your `package.blood`:
+
+```blood
+Package {
+    name: "myapp"
+    deps: [Dep { name: "dunner", source: .Path { path: "../../pkg/dunner" } }]
+}
+```
+
+To use it from another repository, see `blood guide packages` for Git dependencies. This has not been tested for Dunner yet.
+
+## Plan a task without running it
+
+```blood
+let step = dunner.ContainerStep.new("alpine:3.20")
+step.commands.push(["echo", "$1"])
+let file = dunner.TaskFile {
+    envs: [],
+    mounts: [],
+    tasks: [dunner.Task {
+        name: "greet",
+        description: "",
+        envs: [],
+        mounts: [],
+        steps: [dunner.Step.Container(step)],
+    }],
+}
+let host = dunner.Host {
+    vars: Map.new(),
+    home: "/home/me",
+    project_dir: "/work",
+    default_user: "1000:1000",
+}
+let plan = dunner.plan(file, "greet", ["world"], host)?
+```
+
+## Use your own engine
+
+Implement the `Engine` port and provide it. For example, to log steps without running them:
+
+```blood
+layer LoggingEngine: dunner.app.Engine needs { std.sys.Stdio } {
+    fn check() -> str { "logging" }
+
+    fn run(step: dunner.PlannedStep, project_dir: str, options: dunner.app.RunOptions) -> dunner.app.StepResult {
+        std.sys.Stdio.eprintln("would run ${step.image}")
+        dunner.app.StepResult { code: 0, output: "" }
+    }
+}
+```
+
+The same idea works for a remote runner or Kubernetes.
+
+# Decisions
+
+Short records of why things are as they are.
+
+## Rewrite in Blood
+
+The project owner chose it. Blood compiles to one native program and makes side effects visible in function types, which keeps the domain pure.
+
+**Cost:** Blood is early pre-alpha and changes fast. The compiler version is pinned in `workspace.blood`. Its install does not support native Windows.
+
+## Call the docker command, not the Docker API
+
+Private registries, remote engines and credentials then work as they already do. Podman needs no extra code.
+
+## Recipes are built in
+
+2.x downloaded recipes and could run a command from them on your computer. Built-in recipes work offline and can be reviewed in this repository.
+
+## Do not add a package manager
+
+Dunner runs tools in containers. Tools such as mise or devbox install them on the computer. That is a different job.
+
+## Edit the task file as text
+
+`dunner add` inserts lines instead of writing the whole file again. Your comments and layout stay.
+
+## Flags stop at the task name
+
+`dunner do ffmpeg -i in.mp4 out.gif` should work without `--`.
+

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Decisions</title>
+<meta name="description" content="Why things are built this way.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="../index.html"><img src="../logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../recipes.html">Recipes</a>
+    <a href="../agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="../index.html">Home</a></li>
+<li><a href="../getting-started.html">Getting started</a></li>
+<li><a href="../recipes.html">Recipes</a></li>
+<li><a href="../agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="../task-file.html">Task file</a></li>
+<li><a href="../cli.html">Commands</a></li>
+<li><a href="../security.html">Security</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
+<li><a href="../migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="../dev/index.html">Developer guide</a></li>
+<li><a href="../dev/architecture.html">Architecture</a></li>
+<li><a href="../dev/sdk.html">SDK</a></li>
+<li><a href="../dev/decisions.html" aria-current="page">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>Decisions</h1>
+<p>Short records of why things are as they are.</p>
+<h2 id="rewrite-in-blood">Rewrite in Blood</h2>
+<p>The project owner chose it. Blood compiles to one native program and makes side effects visible in function types, which keeps the domain pure.</p>
+<p><strong>Cost:</strong> Blood is early pre-alpha and changes fast. The compiler version is pinned in <code>workspace.blood</code>. Its install does not support native Windows.</p>
+<h2 id="call-the-docker-command-not-the-docker-api">Call the docker command, not the Docker API</h2>
+<p>Private registries, remote engines and credentials then work as they already do. Podman needs no extra code.</p>
+<h2 id="recipes-are-built-in">Recipes are built in</h2>
+<p>2.x downloaded recipes and could run a command from them on your computer. Built-in recipes work offline and can be reviewed in this repository.</p>
+<h2 id="do-not-add-a-package-manager">Do not add a package manager</h2>
+<p>Dunner runs tools in containers. Tools such as mise or devbox install them on the computer. That is a different job.</p>
+<h2 id="edit-the-task-file-as-text">Edit the task file as text</h2>
+<p><code>dunner add</code> inserts lines instead of writing the whole file again. Your comments and layout stay.</p>
+<h2 id="flags-stop-at-the-task-name">Flags stop at the task name</h2>
+<p><code>dunner do ffmpeg -i in.mp4 out.gif</code> should work without <code>--</code>.</p>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../dev/sdk.html">SDK</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="../dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

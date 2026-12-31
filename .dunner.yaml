@@ -1,47 +1,14 @@
-envs:
-  - VAR1=VAL1
-  - GLB=VARBL
-mounts:
-  - ./pkg:/tmp:r
+# Tasks for working on Dunner itself. Run with: dunner do <task>
 tasks:
-  build:
-    envs:
-      - VAR1=VAL11
-      - VAR2=VAL2
-    mounts:
-      - ./pkg/dunner:/tmp:r
+  scripts:
+    description: Lint the shell scripts
     steps:
-      - image: node:10.15.0
-        commands:
-          - ["node", "--version"]
-        user: root
-      - image: alpine
-        dir: pkg
-        commands:
-          - ["apk", "update"]
-          - ["pwd"]
-        user: root
-      - image: alpine
-        commands:
-          - ["ls", "/tmp"]
-      - image: alpine
-        commands:
-          - ["printenv"]
-        envs:
-          - VAR2=VAL22
-          - PERM=775
-          - ID=dunner
-          - DIR=`$HOME`
-      - follow: 'show'
-        args:
-          - '/tmp'
-  show:
+      - image: koalaman/shellcheck-alpine:v0.10.0
+        command: ["shellcheck", "install.sh"]
+        network: false
+  secrets:
+    description: Scan the source for leaked secrets
     steps:
-      - image: alpine
-        commands:
-          - ["printenv"]
-          - ["ls", "$1"]
-        mounts:
-          - '~/Downloads:/root/down'
-          - ~/Pictures:/root/pics:wr
-          - "~/Documents:/root/docs:r"
+      - image: zricethezav/gitleaks:v8.18.4
+        command: ["gitleaks", "detect", "--no-git", "--source", "site"]
+        network: false
