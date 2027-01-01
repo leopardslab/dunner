@@ -11,6 +11,12 @@ pub struct Recipe {
     pub command: Vec<str>
     pub ports: Vec<str>
     pub network: bool
+    /// `KEY=VALUE` lines written into the task.
+    pub envs: Vec<str>
+    /// Empty means your own user.
+    pub user: str
+    /// Other recipes this one runs in order. Then there is no image of its own.
+    pub follows: Vec<str>
 }
 
 priv fn recipe(name: str, description: str, image: str, command: [str]) -> Recipe {
@@ -21,6 +27,9 @@ priv fn recipe(name: str, description: str, image: str, command: [str]) -> Recip
         command: command.to_vec(),
         ports: [],
         network: true,
+        envs: [],
+        user: "",
+        follows: [],
     }
 }
 
@@ -32,6 +41,24 @@ priv fn offline(move r: Recipe) -> Recipe {
 
 priv fn serving(move r: Recipe, port: str) -> Recipe {
     r.ports.push(port.clone())
+    r
+}
+
+priv fn with_env(move r: Recipe, env: str) -> Recipe {
+    r.envs.push(env.clone())
+    r
+}
+
+/// A recipe that only runs other recipes.
+priv fn bundle(name: str, description: str, follows: [str]) -> Recipe {
+    let r = recipe(name, description, "", [])
+    r.follows = follows.to_vec()
+    r
+}
+
+/// For images that must start as root, such as database servers.
+priv fn as_root(move r: Recipe) -> Recipe {
+    r.user = "root"
     r
 }
 
@@ -57,6 +84,18 @@ pub fn catalog() -> Vec<Recipe> {
         offline(recipe("pandoc", "Convert documents: dunner do pandoc README.md -o readme.html", "pandoc/core:3", ["pandoc", "$$@"])),
         offline(recipe("mermaid", "Draw a diagram: dunner do mermaid flow.mmd flow.svg", "minlag/mermaid-cli:11.4.2", ["/home/mermaidcli/node_modules/.bin/mmdc", "-p", "/puppeteer-config.json", "-i", "$$1", "-o", "$$2"])),
         offline(recipe("terraform-fmt", "Format Terraform files", "hashicorp/terraform:1.13", ["terraform", "fmt", "-recursive"])),
+        bundle("ship-check", "Before you deploy: secrets, risky dependencies and security bugs", ["gitleaks", "deps-check", "semgrep"]),
+        serving(with_env(as_root(recipe("postgres", "Throwaway Postgres on port 5432, password: postgres", "postgres:18-alpine", ["docker-entrypoint.sh", "postgres"])), "POSTGRES_PASSWORD=postgres"), "5432:5432"),
+        serving(recipe("redis", "Throwaway Redis on port 6379", "redis:8-alpine", ["redis-server", "--save", "", "--protected-mode", "no"]), "6379:6379"),
+        with_env(recipe("screenshot", "Picture of a web page: dunner do screenshot http://host.docker.internal:3000 page.png", "mcr.microsoft.com/playwright:v1.66.1-noble", ["npx", "--yes", "playwright@1.66.1", "screenshot", "$$@"]), "NPM_CONFIG_UPDATE_NOTIFIER=false"),
+        recipe("load-test", "Load test with k6: dunner do load-test run test.js", "grafana/k6:2.4.0", ["k6", "$$@"]),
+        with_env(recipe("semgrep", "Look for security bugs in your code", "semgrep/semgrep:1.190.0", ["semgrep", "scan", "--config", "p/default", "--metrics=off", "--error"]), "SEMGREP_SRC_DIRECTORY=/dunner"),
+        recipe("deps-check", "Find dependencies with known security holes", "ghcr.io/google/osv-scanner:v2.8.1", ["/osv-scanner", "scan", "source", "-r", "."]),
+        with_env(recipe("typecheck", "Check TypeScript types", "node:24-alpine", ["npx", "--yes", "--package=typescript", "tsc", "--noEmit"]), "NPM_CONFIG_UPDATE_NOTIFIER=false"),
+        with_env(recipe("biome", "Lint and format JavaScript: dunner do biome check .", "node:24-alpine", ["npx", "--yes", "@biomejs/biome@2", "$$@"]), "NPM_CONFIG_UPDATE_NOTIFIER=false"),
+        offline(recipe("ruff", "Lint and format Python: dunner do ruff check .", "ghcr.io/astral-sh/ruff:0.17.8-alpine", ["ruff", "$$@"])),
+        recipe("uv", "Run a Python script with its packages: dunner do uv main.py", "ghcr.io/astral-sh/uv:0.14.0-python3.13-alpine", ["uv", "run", "$$@"]),
+        offline(recipe("slides", "Slides from Markdown: dunner do slides talk.md -o talk.pdf", "marpteam/marp-cli:v4.5.2", ["node", "/home/marp/.cli/marp-cli.js", "--allow-local-files", "$$@"])),
     ]
 }
 

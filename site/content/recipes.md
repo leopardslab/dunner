@@ -17,6 +17,7 @@ After you add a recipe, it is a normal task in your file. You can change it.
 | `node` | Install npm packages | `dunner do node` |
 | `node-dev` | Start the npm dev server on port 3000 | `dunner do node-dev` |
 | `bun` | Install packages with Bun | `dunner do bun` |
+| `uv` | Run a Python script with its packages | `dunner do uv main.py` |
 | `python` | Run a Python script | `dunner do python main.py` |
 | `pytest` | Install requirements and run tests | `dunner do pytest` |
 | `go-test` | Run Go tests | `dunner do go-test` |
@@ -34,6 +35,29 @@ After you add a recipe, it is a normal task in your file. You can change it.
 | `hadolint` | Check a Dockerfile (no network) | `dunner do hadolint Dockerfile` |
 | `gitleaks` | Look for leaked passwords and keys (no network) | `dunner do gitleaks` |
 | `terraform-fmt` | Format Terraform files (no network) | `dunner do terraform-fmt` |
+| `typecheck` | Check TypeScript types | `dunner do typecheck` |
+| `biome` | Lint and format JavaScript | `dunner do biome check .` |
+| `ruff` | Lint and format Python (no network) | `dunner do ruff check .` |
+| `load-test` | Load test with k6 | `dunner do load-test run test.js` |
+
+## Before you deploy
+
+| Recipe | What it does | Run it like this |
+| --- | --- | --- |
+| `ship-check` | Runs `gitleaks`, `deps-check` and `semgrep` | `dunner do ship-check` |
+| `deps-check` | Find packages with known security holes | `dunner do deps-check` |
+| `semgrep` | Look for security bugs in your code | `dunner do semgrep` |
+
+Adding `ship-check` also adds the three tasks it runs, if your file does not have them.
+
+## Local services
+
+| Recipe | What it does | Run it like this |
+| --- | --- | --- |
+| `postgres` | Throwaway Postgres, port 5432, password `postgres` | `dunner do postgres` |
+| `redis` | Throwaway Redis, port 6379, no password | `dunner do redis` |
+
+These run until you press Ctrl+C. Then the data is deleted.
 
 ## Files and media
 
@@ -44,6 +68,8 @@ After you add a recipe, it is a normal task in your file. You can change it.
 | `pandoc` | Convert documents (no network) | `dunner do pandoc README.md -o readme.html` |
 | `mermaid` | Draw a diagram from text (no network) | `dunner do mermaid flow.mmd flow.svg` |
 | `yq` | Read values from YAML files (no network) | `dunner do yq .name app.yaml` |
+| `slides` | Slides from Markdown (no network) | `dunner do slides talk.md -o talk.pdf` |
+| `screenshot` | Picture of a web page | `dunner do screenshot https://example.com page.png` |
 
 "No network" means the container cannot reach the internet or your local network.
 

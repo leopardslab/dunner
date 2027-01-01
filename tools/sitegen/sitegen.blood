@@ -21,6 +21,7 @@ priv fn pages() -> Vec<Page> {
         page("index", "Start", "Home", "Run any tool without installing it."),
         page("getting-started", "Start", "Getting started", "Install Dunner and run your first task."),
         page("recipes", "Start", "Recipes", "Ready-made tasks you can add with one command."),
+        page("vibe-coders", "Start", "For vibe coders", "Check, run and preview your app with your AI agent."),
         page("agents", "Start", "For AI agents", "How a coding agent should use Dunner."),
         page("task-file", "Reference", "Task file", "Every key of .dunner.yaml."),
         page("cli", "Reference", "Commands", "Every command and flag."),

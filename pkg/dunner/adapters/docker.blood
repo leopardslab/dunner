@@ -89,6 +89,10 @@ priv fn container_args(step: dunner.PlannedStep, project_dir: str) -> Vec<str> {
     if !step.network {
         args.push("--network")
         args.push("none")
+    } else {
+        // Lets a task reach your own machine by name. Docker Desktop has this
+        // already; Linux needs it.
+        args.push("--add-host=host.docker.internal:host-gateway")
     }
     env_args(step, mut args)
     args
@@ -205,12 +209,18 @@ priv fn inherit(mut cmd: std.sys.Command) {
     cmd.stderr = std.sys.Stream.Inherit
 }
 
+priv fn has_image(program: str, image: str) -> bool
+    needs { std.sys.Process }
+    fails { dunner.app.Failure }
+{
+    quiet(program, ["image", "inspect", image.clone()])?.status == std.sys.Exit.Code { code: 0 }
+}
+
 priv fn pull(program: str, image: str, options: dunner.app.RunOptions)
     needs { std.sys.Process, std.sys.Stdio }
     fails { dunner.app.Failure }
 {
-    let present = quiet(program, ["image", "inspect", image.clone()])?.status == std.sys.Exit.Code { code: 0 }
-    if present && !options.force_pull { return }
+    let present = has_image(program, image)?
     std.sys.Stdio.eprintln("Downloading image ${image} (this can take a minute)...")
     let cmd = std.sys.command(program)
     std.sys.arg(mut cmd, "pull")
@@ -239,43 +249,46 @@ priv fn run_one(
     exit_code(out.status)
 }
 
-priv fn is_running(program: str, name: str) -> bool
-    needs { std.sys.Process }
-    fails { dunner.app.Failure }
-{
-    quiet(program, ["inspect", "--format", "{{.State.Running}}", name.clone()])?.stdout.trim() == "true"
+/// Sends one line to the waiting `cat` and reads it back. The answer arrives as
+/// soon as the container runs, so there is no polling. Gives up after 60 seconds.
+priv fn answers(mut keeper: std.sys.IoChild) -> bool {
+    let line = std.bytes.of_str("\n")
+    try { std.sys.IoChild.write_all(mut keeper, line.view_of())? } catch { _ => return false }
+    let reply = std.bytes.Bytes.new()
+    for _ in 0..600 {
+        try { return std.sys.IoChild.read_stdout_within(mut keeper, mut reply, 100_000_000)? > 0 } catch {
+            e => if e.kind != std.sys.IoKind.TimedOut { return false },
+        }
+    }
+    false
 }
 
 /// Every step gets a container that waits on an input pipe, and each command runs
 /// inside it. Files written by one command are there for the next. If Dunner is
 /// stopped in any way, the pipe closes and the container removes itself.
+/// Returns nothing when the image is not on this computer yet.
 priv fn run_step(
     program: str,
     step: dunner.PlannedStep,
     project_dir: str,
     options: dunner.app.RunOptions,
     host_env: [str],
-) -> dunner.app.StepResult
-    needs { std.sys.Process, std.tasks.Tasks }
+) -> Option<dunner.app.StepResult>
+    needs { std.sys.Process }
     fails { dunner.app.Failure }
 {
     let name = "dunner-${std.sys.Process.pid()}-${step.number}"
-    let args = keeper_args(step, project_dir, name)
+    // Downloads are handled by `pull`, which tells the user what is happening.
+    let args: Vec<str> = []
+    for word in keeper_args(step, project_dir, name) {
+        args.push(word.clone())
+        if args.len() == 1 { args.push("--pull=never") }
+    }
     let cmd = host_command(program, args, step, host_env)
     let keeper = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())? } catch {
         e => fail dunner.app.Failure { message: start_failed(program, "${e}") },
     }
-
-    // Wait until the container runs. Stop at once if Docker gives up.
-    let ready = false
-    for _ in 0..600 {
-        if try { is_running(program, name)? } catch { _ => false } {
-            ready = true
-            break
-        }
-        if try { std.sys.IoChild.try_wait(mut keeper)?.is_some() } catch { _ => true } { break }
-        try { std.tasks.sleep(std.time.millis(100))? } catch { _ => break }
-    }
+    let ready = answers(mut keeper)
 
     let collected = ""
     let code: u8 = 0
@@ -295,17 +308,18 @@ priv fn run_step(
         e => fail dunner.app.Failure { message: "could not stop the container: ${e}" },
     }
     if !ready {
+        if !has_image(program, step.image)? { return .None }
         fail dunner.app.Failure {
             message: "the container for '${step.image}' did not start. ${ended.stderr.trim()}",
         }
     }
     if !problem.is_empty() { fail dunner.app.Failure { message: problem } }
-    dunner.app.StepResult { code, output: collected }
+    .Some(dunner.app.StepResult { code, output: collected })
 }
 
 /// The real `Engine`. `program` is `docker`, `podman`, or a path to one.
 pub layer DockerEngine(move program: str, move host_env: Vec<str>): dunner.app.Engine
-    needs { std.sys.Process, std.sys.Stdio, std.tasks.Tasks }
+    needs { std.sys.Process, std.sys.Stdio }
 {
     fn check() -> str fails { dunner.app.Failure } {
         let out = quiet(program, ["version", "--format", "{{.Server.Version}}"])?
@@ -320,7 +334,12 @@ pub layer DockerEngine(move program: str, move host_env: Vec<str>): dunner.app.E
     fn run(step: dunner.PlannedStep, project_dir: str, options: dunner.app.RunOptions) -> dunner.app.StepResult
         fails { dunner.app.Failure }
     {
+        if options.force_pull { pull(program, step.image, options)? }
+        if run_step(program, step, project_dir, options, host_env)? is .Some(done) { return done.clone() }
         pull(program, step.image, options)?
-        run_step(program, step, project_dir, options, host_env)?
+        match run_step(program, step, project_dir, options, host_env)? {
+            .Some(done) => done.clone(),
+            .None => fail dunner.app.Failure { message: "the container for '${step.image}' did not start" },
+        }
     }
 }

@@ -102,21 +102,45 @@ pub fn init(path: str, recipe: str) needs { Files, Format } fails { Failure } {
 }
 
 /// Adds a catalog recipe to the task file, creating the file when needed.
+/// A recipe that runs other recipes also adds the ones the file does not have.
 /// Returns the recipe that was added.
 pub fn add(path: str, name: str, as_name: str) -> dunner.Recipe needs { Files, Format } fails { Failure } {
     let .Some(recipe) = dunner.find_recipe(name) else {
         fail Failure { message: "there is no recipe named '${name}'. Run 'dunner recipes' to see them." }
     }
     if !as_name.is_empty() { recipe.name = as_name.clone() }
-    insert(path, recipe)?
+    let text = read_or_empty(path)?
+    for other in recipe.follows {
+        if has_task(Format.parse(text)?, other) { continue }
+        let .Some(needed) = dunner.find_recipe(other) else {
+            fail Failure { message: "there is no recipe named '${other}'" }
+        }
+        text = with_task(path, text, needed)?
+    }
+    // One write, so a failure changes nothing.
+    Files.write(path, with_task(path, text, recipe)?)?
     recipe
 }
 
-/// Adds any task to the task file, keeping comments and layout. The result is
-/// parsed before it is written: the old tasks must be unchanged and exactly the
-/// new one added. Otherwise nothing is written.
+/// Adds any task to the task file, keeping comments and layout.
 pub fn insert(path: str, recipe: dunner.Recipe) needs { Files, Format } fails { Failure } {
-    let text = if Files.exists(path) { Files.read(path)? } else { "" }
+    Files.write(path, with_task(path, read_or_empty(path)?, recipe)?)?
+}
+
+priv fn read_or_empty(path: str) -> str needs { Files } fails { Failure } {
+    if Files.exists(path) { Files.read(path)? } else { "" }
+}
+
+priv fn has_task(parsed: Parsed, name: str) -> bool {
+    for task in parsed.file.tasks {
+        if task.name == name { return true }
+    }
+    false
+}
+
+/// The text with one task added. The result is parsed before it is returned:
+/// the old tasks must be unchanged and exactly the new one added.
+priv fn with_task(path: str, text: str, recipe: dunner.Recipe) -> str needs { Format } fails { Failure } {
     let edited = try { dunner.add_task(text, recipe)? } catch {
         dunner.AuthoringError { message } => fail Failure { message: message.clone() },
     }
@@ -125,7 +149,7 @@ pub fn insert(path: str, recipe: dunner.Recipe) needs { Files, Format } fails { 
         Failure { .. } => fail unsafe_edit(path),
     }
     if !only_added(before, after, recipe.name) { fail unsafe_edit(path) }
-    Files.write(path, edited)?
+    edited
 }
 
 priv fn unsafe_edit(path: str) -> Failure {

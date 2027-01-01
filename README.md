@@ -16,6 +16,7 @@ dunner do ffmpeg -i in.mp4 out.gif       # run it. No ffmpeg install.
 | You are | Start here |
 | --- | --- |
 | New to Dunner | [Getting started](https://leopardslab.github.io/dunner/getting-started.html) |
+| A vibe coder | [For vibe coders](https://leopardslab.github.io/dunner/vibe-coders.html) |
 | An AI coding agent, or using one | [For AI agents](https://leopardslab.github.io/dunner/agents.html) |
 | Writing your own tasks | [Task file](https://leopardslab.github.io/dunner/task-file.html) |
 | Worried about safety | [Security](https://leopardslab.github.io/dunner/security.html) |
@@ -67,6 +68,15 @@ Add Dunner's instructions to your project, so your agent uses tasks instead of i
 ```sh
 dunner guide >> AGENTS.md
 ```
+
+Or install the Dunner skill. In Claude Code:
+
+```text
+/plugin marketplace add leopardslab/dunner
+/plugin install dunner@dunner
+```
+
+For other agents: `npx skills add leopardslab/dunner`.
 
 ## Good to know
 

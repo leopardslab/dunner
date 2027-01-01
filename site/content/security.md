@@ -13,7 +13,7 @@ A `.dunner.yaml` file is code. A task file from a stranger can mount your folder
 | Your project folder | Read and write |
 | Other folders on your computer | No access, unless the file lists them under `mounts` |
 | Your shell variables | Not passed, unless the file asks by name |
-| Network | On. Off with `network: false`. |
+| Network | On. Off with `network: false`. With network on, a task can reach services on your computer at `host.docker.internal`. |
 | Ports | Closed. Published ports listen only on your computer (`127.0.0.1`). |
 
 ## What Dunner does for you

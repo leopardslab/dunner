@@ -36,10 +36,25 @@ test "every recipe is pinned, unique and valid" {
     let names: Set<str> = Set.new()
     for r in catalog() {
         assert names.insert(r.name.clone())
-        assert r.image.contains(":") && !r.image.ends_with(":latest")
-        assert r.command.len() > 0
         assert !r.description.is_empty()
+        if r.follows.len() > 0 {
+            for other in r.follows { assert find_recipe(other).is_some() }
+        } else {
+            assert r.image.contains(":") && !r.image.ends_with(":latest")
+            assert r.command.len() > 0
+        }
     }
+}
+
+test "a server recipe writes its settings, and a bundle only follows" {
+    let .Some(db) = find_recipe("postgres") else { assert false; return }
+    let block = task_block(db, "  ")
+    assert block.contains("envs: [\"POSTGRES_PASSWORD=postgres\"]")
+    assert block.contains("user: \"root\"")
+    let .Some(check) = find_recipe("ship-check") else { assert false; return }
+    let follows = task_block(check, "  ")
+    assert follows.contains("- follow: \"semgrep\"")
+    assert !follows.contains("image:")
 }
 
 test "comment lines inside a script stay in the script" {

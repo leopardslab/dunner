@@ -4,6 +4,7 @@
 
 - [Getting started](getting-started.html): Install Dunner and run your first task.
 - [Recipes](recipes.html): Ready-made tasks you can add with one command.
+- [For vibe coders](vibe-coders.html): Check, run and preview your app with your AI agent.
 - [For AI agents](agents.html): How a coding agent should use Dunner.
 - [Task file](task-file.html): Every key of .dunner.yaml.
 - [Commands](cli.html): Every command and flag.

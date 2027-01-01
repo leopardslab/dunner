@@ -65,8 +65,16 @@ pub fn task_block(recipe: Recipe, indent: str) -> str {
         out.push("${step}description: ${quote(recipe.description)}\n")
     }
     out.push("${step}steps:\n")
+    if !recipe.follows.is_empty() {
+        for other in recipe.follows { out.push("${step}- follow: ${quote(other)}\n") }
+        return out
+    }
     out.push("${step}- image: ${quote(recipe.image)}\n")
     out.push("${step}  command: [${quoted_list(recipe.command)}]\n")
+    if !recipe.envs.is_empty() {
+        out.push("${step}  envs: [${quoted_list(recipe.envs)}]\n")
+    }
+    if !recipe.user.is_empty() { out.push("${step}  user: ${quote(recipe.user)}\n") }
     if !recipe.ports.is_empty() {
         out.push("${step}  ports: [${quoted_list(recipe.ports)}]\n")
     }

@@ -39,6 +39,7 @@ struct RecipeInfo {
     description: str
     image: str
     command: Vec<str>
+    follows: Vec<str>,
 }
 
 @derive(std.Json)
@@ -243,6 +244,9 @@ priv fn add(o: Options, machine: Machine) -> u8
             command: o.command.clone(),
             ports: o.ports.clone(),
             network: !o.no_network,
+            envs: [],
+            user: "",
+            follows: [],
         }
         check_custom(recipe)?
         dunner.app.insert(path, recipe)?
@@ -296,6 +300,7 @@ priv fn recipes(o: Options) needs { std.sys.Stdio } {
                 description: r.description.clone(),
                 image: r.image.clone(),
                 command: r.command.clone(),
+                follows: r.follows.clone(),
             }
             for r in all
         ]))
