@@ -1,0 +1,95 @@
+namespace dunnercli
+
+// The composition root: the only place that picks real adapters for the ports.
+
+layer ConsoleProgress: dunner.app.Progress needs { std.sys.Stdio } {
+    fn starting(step: dunner.PlannedStep, number: u64, total: u64) {
+        let label = if step.name.is_empty() { step.task.clone() } else { "${step.task}: ${step.name}" }
+        std.sys.Stdio.eprintln("==> [${number}/${total}] ${label} (${step.image})")
+    }
+
+    fn finished(step: dunner.PlannedStep, result: dunner.app.StepResult) {
+        if !result.output.is_empty() { try { std.sys.Stdio.write_out(result.output)? } catch { _ => return } }
+        if result.code != 0 {
+            std.sys.Stdio.eprintln("dunner: task '${step.task}' failed with exit code ${result.code}")
+        }
+    }
+}
+
+priv fn variables(env_file: str) -> Map<str, str> needs { std.sys.Env, std.sys.Fs } {
+    let vars: Map<str, str> = Map.new()
+    for pair in std.sys.Env.vars() { vars.insert(pair.0.clone(), pair.1.clone()) }
+    let text = std.sys.Fs.read_text(env_file) ?? ""
+    for entry in dunner.adapters.parse_dotenv(text) { vars.insert(entry.key.clone(), entry.value.clone()) }
+    vars
+}
+
+priv fn id(flag: str) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command("id")
+    std.sys.arg(mut cmd, flag)
+    try { std.sys.Process.run_status(cmd)?.stdout.trim() } catch { _ => "" }
+}
+
+priv fn current_user() -> str needs { std.sys.Env, std.sys.Process } {
+    let uid = std.sys.Env.var("UID") ?? id("-u")
+    if uid.is_empty() { return "" }
+    let gid = std.sys.Env.var("GID") ?? id("-g")
+    if gid.is_empty() { uid } else { "${uid}:${gid}" }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let options = try { parse_args(args)? } catch {
+            UsageError { message } => {
+                complain(message)
+                return 2
+            },
+        }
+        let cwd = std.sys.Fs.resolve(".") ?? "."
+        let context = if options.context.starts_with("/") {
+            options.context.clone()
+        } else {
+            std.path.join(cwd, options.context.clone())
+        }
+        let project_dir = try { std.sys.Fs.resolve(context)? } catch {
+            _ => {
+                complain("the folder '${options.context}' does not exist")
+                return 2
+            },
+        }
+        let env_file = if options.env_file.starts_with("/") {
+            options.env_file.clone()
+        } else {
+            std.path.join(cwd, options.env_file.clone())
+        }
+        if options.env_file != ".env" && !(std.sys.Fs.exists(env_file) ?? false) {
+            complain("the file '${options.env_file}' does not exist")
+            return 2
+        }
+        let engine = std.sys.Env.var("DUNNER_ENGINE") ?? "docker"
+        let home_path = std.sys.Env.var("HOME") ?? ""
+        let home = std.sys.Fs.resolve(home_path) ?? home_path.clone()
+        let machine = Machine {
+            host: dunner.Host {
+                vars: variables(env_file),
+                home,
+                project_dir,
+                default_user: current_user(),
+            },
+            cwd,
+            engine: engine.clone(),
+        }
+        let host_env: Vec<str> = []
+        for pair in std.sys.Env.vars() { host_env.push("${pair.0}=${pair.1}") }
+        provide {
+            std.tasks.PoolTasks,
+            dunner.adapters.HostFiles,
+            dunner.adapters.YamlFormat,
+            dunner.adapters.DockerEngine(engine, host_env),
+            ConsoleProgress,
+        } {
+            execute(options, machine)
+        }
+    }
+}

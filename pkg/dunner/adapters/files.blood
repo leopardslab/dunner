@@ -1,0 +1,28 @@
+namespace dunner.adapters
+
+/// The real `Files` port.
+pub layer HostFiles: dunner.app.Files needs { std.sys.Fs } {
+    fn exists(path: str) -> bool {
+        std.sys.Fs.exists(path) ?? false
+    }
+
+    fn is_dir(path: str) -> bool {
+        try { std.sys.Fs.stat(path)?.kind == std.sys.FileKind.Dir } catch { _ => false }
+    }
+
+    fn read(path: str) -> str fails { dunner.app.Failure } {
+        try { std.sys.Fs.read_text(path)? } catch {
+            e => fail dunner.app.Failure { message: "could not read '${path}'" },
+        }
+    }
+
+    fn write(path: str, text: str) fails { dunner.app.Failure } {
+        try {
+            let fd: std.os.Fd = std.sys.Fs.open(path, std.sys.OpenHow.Truncate)?
+            defer std.sys.Fs.close_quiet(move fd)
+            std.sys.Fs.write_all(fd, text)?
+        } catch {
+            e => fail dunner.app.Failure { message: "could not write '${path}'" },
+        }
+    }
+}

@@ -1,0 +1,94 @@
+namespace dunner
+
+// The words Dunner uses. A task file has tasks, a task has steps, and a step
+// either runs commands in a container or follows (calls) another task.
+
+/// One `KEY=VALUE` entry. `value` may hold host references such as ``$HOME``.
+@derive(Eq)
+pub struct EnvVar {
+    pub key: str
+    pub value: str
+}
+
+/// A step that runs commands inside one container.
+@derive(Eq)
+pub struct ContainerStep {
+    pub name: str
+    pub image: str
+    /// Working directory. Relative paths start at the mounted project folder.
+    pub dir: str
+    /// Each command is an argument list. They run in order in the same container.
+    pub commands: Vec<Vec<str>>
+    /// A shell script, used instead of `commands`. Task arguments reach it as
+    /// shell parameters (`$1`, `"$@"`) and are never pasted into its text.
+    pub script: str
+    pub envs: Vec<EnvVar>
+    /// Each mount is `source:target` or `source:target:mode`, not yet resolved.
+    pub mounts: Vec<str>
+    /// Each port is `host:container`.
+    pub ports: Vec<str>
+    /// `uid`, `uid:gid` or a user name. Empty means the person running Dunner.
+    pub user: str
+    /// `false` starts the container with no network.
+    pub network: bool
+}
+
+/// A step that runs another task.
+@derive(Eq)
+pub struct FollowStep {
+    pub task: str
+    pub args: Vec<str>
+    pub envs: Vec<EnvVar>
+    pub mounts: Vec<str>
+}
+
+@derive(Eq)
+pub enum Step {
+    Container(ContainerStep),
+    Follow(FollowStep),
+}
+
+@derive(Eq)
+pub struct Task {
+    pub name: str
+    pub description: str
+    pub envs: Vec<EnvVar>
+    pub mounts: Vec<str>
+    pub steps: Vec<Step>
+}
+
+/// Everything in one `.dunner.yaml`, in the order it was written.
+pub struct TaskFile {
+    pub envs: Vec<EnvVar>
+    pub mounts: Vec<str>
+    pub tasks: Vec<Task>
+}
+
+/// A mistake in a task file. `at` says where, `message` says what to fix.
+@derive(Eq, Show)
+pub struct Problem {
+    pub at: str
+    pub message: str
+}
+
+pub fn ContainerStep.new(image: str) -> ContainerStep {
+    ContainerStep {
+        name: "",
+        image: image.clone(),
+        dir: "",
+        commands: [],
+        script: "",
+        envs: [],
+        mounts: [],
+        ports: [],
+        user: "",
+        network: true,
+    }
+}
+
+pub fn TaskFile.task_index(file: TaskFile, name: str) -> Option<u64> {
+    for i in 0..file.tasks.len() {
+        if file.tasks[i].name == name { return .Some(i) }
+    }
+    .None
+}

@@ -1,0 +1,4 @@
+Workspace {
+    members: ["pkg/dunner", "pkg/dunner/app", "pkg/dunner/adapters", "apps/dunnercli", "tools/sitegen"]
+    toolchain: "0.0.28"
+}

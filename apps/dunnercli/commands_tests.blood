@@ -1,0 +1,208 @@
+namespace dunnercli
+
+// Every command, run against an in-memory disk and a pretend container engine.
+
+/// Pretends to run containers. A command named `false` fails with exit code 3.
+layer FakeEngine: dunner.app.Engine needs { std.sys.Stdio } {
+    fn check() -> str { "fake-1.0" }
+
+    fn run(step: dunner.PlannedStep, project_dir: str, options: dunner.app.RunOptions) -> dunner.app.StepResult {
+        let words = std.text.join(step.commands[0], " ")
+        std.sys.Stdio.eprintln("ran ${words} in ${project_dir}")
+        let code: u8 = if step.commands[0][0] == "false" { 3 } else { 0 }
+        dunner.app.StepResult { code, output: "" }
+    }
+}
+
+layer SilentProgress: dunner.app.Progress {
+    fn starting(step: dunner.PlannedStep, number: u64, total: u64) {}
+    fn finished(step: dunner.PlannedStep, result: dunner.app.StepResult) {}
+}
+
+priv fn machine(cwd: str) -> Machine {
+    Machine {
+        host: dunner.Host {
+            vars: Map.new(),
+            home: "/home/a",
+            project_dir: cwd.clone(),
+            default_user: "1000:1000",
+        },
+        cwd: cwd.clone(),
+        engine: "docker",
+    }
+}
+
+priv struct Outcome {
+    code: u8
+    out: str
+    err: str
+    file: str
+}
+
+/// Every fake the commands need: an in-memory disk, captured output and a
+/// pretend engine.
+layer Fakes = {
+    std.sys.MemFs,
+    std.sys.Stdio.Capture,
+    std.tasks.PoolTasks,
+    dunner.adapters.HostFiles,
+    dunner.adapters.YamlFormat,
+    FakeEngine,
+    SilentProgress,
+}
+
+/// Runs command lines one after another on a disk that holds `task_file` at
+/// `/work/.dunner.yaml` (nothing when empty).
+priv fn session(task_file: str, cwd: str, lines: Vec<Vec<str>>) -> Outcome
+    needs {
+        dunner.app.Files, dunner.app.Format, dunner.app.Engine, dunner.app.Progress,
+        std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl, std.tasks.Tasks,
+    }
+    fails { std.sys.IoError, std.Malformed, UsageError }
+{
+    std.sys.Fs.make_dir_all("/work/sub")?
+    if !task_file.is_empty() { std.sys.write_text("/work/.dunner.yaml", task_file)? }
+    let code: u8 = 0
+    for line in lines { code = execute(parse_args(line)?, machine(cwd)) }
+    Outcome {
+        code,
+        out: std.sys.Stdio.CaptureControl.stdout_text()?,
+        err: std.sys.Stdio.CaptureControl.stderr_text()?,
+        file: std.sys.Fs.read_text("/work/.dunner.yaml") ?? "",
+    }
+}
+
+priv const SAMPLE: str = r#"
+tasks:
+  ok:
+    description: works
+    steps:
+      - image: alpine:3.20
+        command: [echo, hi]
+  broken:
+    steps:
+      - image: alpine:3.20
+        command: ["false"]
+      - image: alpine:3.20
+        command: [echo, never]
+"#
+
+test "init then add then run" {
+    provide { Fakes } {
+        let got = session("", "/work", [["init"], ["add", "python"], ["do", "python", "a.py"]])?
+        assert got.code == 0
+        assert got.file.contains("node:24-alpine")
+        assert got.file.contains("python:3.13-slim")
+        assert got.err.contains("ran python a.py in /work")
+    }
+}
+
+test "a task file in a parent folder is found" {
+    provide { Fakes } {
+        let got = session(SAMPLE, "/work/sub", [["tasks"]])?
+        assert got.code == 0
+        assert got.out.contains("ok  -  works")
+    }
+}
+
+test "the first failing step stops the run and sets the exit code" {
+    provide { Fakes } {
+        let got = session(SAMPLE, "/work", [["do", "broken"]])?
+        assert got.code == 3
+        assert !got.err.contains("never")
+    }
+}
+
+test "parallel runs report a failure" {
+    provide { Fakes } {
+        let got = session(SAMPLE, "/work", [["do", "--async", "broken"]])?
+        assert got.code == 3
+        assert got.err.contains("ran echo never")
+    }
+}
+
+test "a dry run starts nothing" {
+    provide { Fakes } {
+        let got = session(SAMPLE, "/work", [["do", "ok", "--dry-run"]])?
+        assert got.out.contains("docker run --rm")
+        assert !got.err.contains("ran ")
+    }
+}
+
+test "a file with mistakes runs nothing" {
+    provide { Fakes } {
+        let got = session("tasks:\n  a:\n    steps:\n      - imag: x\n", "/work", [["do", "a"]])?
+        assert got.code == 1
+        assert got.err.contains("unknown key 'imag'")
+        assert !got.err.contains("ran ")
+    }
+}
+
+test "a custom task is checked before it is written" {
+    provide { Fakes } {
+        let bad = session(SAMPLE, "/work", [["add", "a b", "--image", "alpine:3.20", "--", "ls"]])?
+        assert bad.code == 2
+        assert bad.file == SAMPLE
+        let good = session(SAMPLE, "/work", [["add", "list", "--image", "alpine:3.20", "--", "ls", "-l"], ["validate"]])?
+        assert good.code == 0
+        assert good.file.contains(r#"command: ["ls", "-l"]"#)
+    }
+}
+
+test "init never replaces a file" {
+    provide { Fakes } {
+        let got = session(SAMPLE, "/work", [["init"]])?
+        assert got.code == 1
+        assert got.file == SAMPLE
+    }
+}
+
+test "the home folder is never shared" {
+    provide { Fakes } {
+        let got = session("", "/home/a", [["do", "x"]])?
+        assert got.code == 1
+    }
+}
+
+test "json output can be read by a program" {
+    provide { Fakes } {
+        let got = session(SAMPLE, "/work", [["validate", "--json"]])?
+        assert got.out.contains(r#""ok":true"#)
+    }
+}
+
+test "a whole disk is never shared" {
+    let host = machine("/").host
+    assert (try dunner.app.check_project_dir(host)).is_err()
+    assert (try dunner.app.check_project_dir(machine("/work").host)).is_ok()
+}
+
+test "add writes nothing when it cannot add safely" {
+    for before in ["{tasks: {}}\n", "tasks:\n  a: {\n  }\n", "tasks:\n  \"yq\":\n    steps: []\n"] {
+        provide { Fakes } {
+            let got = session(before, "/work", [["add", "yq"]])?
+            assert got.code == 1
+            assert got.file == before
+        }
+    }
+}
+
+test "a dry run prints variable names, not their values" {
+    provide { Fakes } {
+        std.sys.Fs.make_dir_all("/work")?
+        std.sys.write_text("/work/.dunner.yaml", "tasks:\n  t:\n    steps:\n      - image: a:1\n        dir: /w/`$$TOK`\n        envs: [\"HOME=`$$TOK`\"]\n        run: ls\n")?
+        let m = machine("/work")
+        m.host.vars.insert("TOK", "SUPERSECRET")
+        assert execute(parse_args(["do", "t", "--dry-run"])?, m) == 0
+        let out = std.sys.Stdio.CaptureControl.stdout_text()?
+        assert out.contains("$$TOK")
+        assert !out.contains("SUPERSECRET")
+    }
+}
+
+test "a command that ends up empty is refused" {
+    provide { Fakes } {
+        let got = session("tasks:\n  t:\n    steps:\n      - image: a:1\n        command: [\"$$@\"]\n", "/work", [["do", "t"]])?
+        assert got.code == 1
+    }
+}

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>SDK</title>
+<meta name="description" content="Use Dunner's core in your own Blood program.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="../index.html"><img src="../logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="../getting-started.html">Get started</a>
+    <a href="../recipes.html">Recipes</a>
+    <a href="../agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="../index.html">Home</a></li>
+<li><a href="../getting-started.html">Getting started</a></li>
+<li><a href="../recipes.html">Recipes</a></li>
+<li><a href="../vibe-coders.html">For vibe coders</a></li>
+<li><a href="../agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="../task-file.html">Task file</a></li>
+<li><a href="../cli.html">Commands</a></li>
+<li><a href="../security.html">Security</a></li>
+<li><a href="../troubleshooting.html">Troubleshooting</a></li>
+<li><a href="../migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="../dev/index.html">Developer guide</a></li>
+<li><a href="../dev/architecture.html">Architecture</a></li>
+<li><a href="../dev/sdk.html" aria-current="page">SDK</a></li>
+<li><a href="../dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>SDK</h1>
+<p>Dunner's core is three Blood packages. You can use them in your own program.</p>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Use it to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dunner</code></td>
+<td>Model, validate and plan tasks. Pure code, no side effects.</td>
+</tr>
+<tr>
+<td><code>dunner.app</code></td>
+<td>Run the use cases with your own adapters</td>
+</tr>
+<tr>
+<td><code>dunner.adapters</code></td>
+<td>Read YAML and run Docker</td>
+</tr>
+</tbody>
+</table>
+<p>The API is new. It can change before 3.1.</p>
+<h2 id="add-it">Add it</h2>
+<p>In this repository's workspace, add a path dependency in your <code>package.blood</code>:</p>
+<pre><code class="language-blood">Package {
+    name: &quot;myapp&quot;
+    deps: [Dep { name: &quot;dunner&quot;, source: .Path { path: &quot;../../pkg/dunner&quot; } }]
+}
+</code></pre>
+<p>To use it from another repository, see <code>blood guide packages</code> for Git dependencies. This has not been tested for Dunner yet.</p>
+<h2 id="plan-a-task-without-running-it">Plan a task without running it</h2>
+<pre><code class="language-blood">let step = dunner.ContainerStep.new(&quot;alpine:3.20&quot;)
+step.commands.push([&quot;echo&quot;, &quot;$1&quot;])
+let file = dunner.TaskFile {
+    envs: [],
+    mounts: [],
+    tasks: [dunner.Task {
+        name: &quot;greet&quot;,
+        description: &quot;&quot;,
+        envs: [],
+        mounts: [],
+        steps: [dunner.Step.Container(step)],
+    }],
+}
+let host = dunner.Host {
+    vars: Map.new(),
+    home: &quot;/home/me&quot;,
+    project_dir: &quot;/work&quot;,
+    default_user: &quot;1000:1000&quot;,
+}
+let plan = dunner.plan(file, &quot;greet&quot;, [&quot;world&quot;], host)?
+</code></pre>
+<h2 id="use-your-own-engine">Use your own engine</h2>
+<p>Implement the <code>Engine</code> port and provide it. For example, to log steps without running them:</p>
+<pre><code class="language-blood">layer LoggingEngine: dunner.app.Engine needs { std.sys.Stdio } {
+    fn check() -&gt; str { &quot;logging&quot; }
+
+    fn run(step: dunner.PlannedStep, project_dir: str, options: dunner.app.RunOptions) -&gt; dunner.app.StepResult {
+        std.sys.Stdio.eprintln(&quot;would run ${step.image}&quot;)
+        dunner.app.StepResult { code: 0, output: &quot;&quot; }
+    }
+}
+</code></pre>
+<p>The same idea works for a remote runner or Kubernetes.</p>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../dev/architecture.html">Architecture</a><a class="next" href="../dev/decisions.html">Decisions</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="../dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

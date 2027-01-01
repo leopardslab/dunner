@@ -1,0 +1,190 @@
+namespace dunnercli
+
+// Command line parsing. Pure, so every rule here has a test.
+
+pub enum Action {
+    Do,
+    Tasks,
+    Validate,
+    Init,
+    Add,
+    Recipes,
+    Doctor,
+    Guide,
+    Version,
+    Help,
+}
+
+pub struct Options {
+    pub action: Action
+    /// Words after the action: a task name and its arguments, or a recipe name.
+    pub words: Vec<str>
+    /// Words after `--` for `add`.
+    pub command: Vec<str>
+    pub task_file: str
+    pub env_file: str
+    pub context: str
+    pub name: str
+    pub image: str
+    pub description: str
+    pub ports: Vec<str>
+    pub json: bool
+    pub dry_run: bool
+    pub verbose: bool
+    pub force_pull: bool
+    pub parallel: bool
+    pub no_network: bool
+}
+
+/// The command line could not be understood.
+@derive(Eq, Show)
+pub struct UsageError {
+    pub message: str
+}
+
+priv fn action(word: str) -> Option<Action> {
+    match word {
+        "do" => .Some(.Do),
+        "tasks" | "list" | "ls" => .Some(.Tasks),
+        "validate" | "v" => .Some(.Validate),
+        "init" | "i" => .Some(.Init),
+        "add" => .Some(.Add),
+        "recipes" | "list-recipes" => .Some(.Recipes),
+        "doctor" => .Some(.Doctor),
+        "guide" => .Some(.Guide),
+        "version" | "--version" => .Some(.Version),
+        "help" | "--help" | "-h" => .Some(.Help),
+        _ => .None,
+    }
+}
+
+priv fn takes_value(flag: str) -> bool {
+    flag == "-t" || flag == "--task-file" || flag == "-e" || flag == "--env-file"
+        || flag == "-C" || flag == "--context" || flag == "--name" || flag == "--image"
+        || flag == "--port" || flag == "--description"
+}
+
+/// The only Dunner flags still read after a task name. Everything else there
+/// belongs to the task, so `dunner do ffmpeg -i in.mp4 out.gif` just works.
+priv fn is_run_flag(flag: str) -> bool {
+    flag == "--dry-run" || flag == "--verbose" || flag == "--async" || flag == "--force-pull"
+}
+
+pub fn parse_args(args: [str]) -> Options fails { UsageError } {
+    let o = Options {
+        action: .Help,
+        words: [],
+        command: [],
+        task_file: dunner.app.TASK_FILE.clone(),
+        env_file: ".env",
+        context: ".",
+        name: "",
+        image: "",
+        description: "",
+        ports: [],
+        json: false,
+        dry_run: false,
+        verbose: false,
+        force_pull: false,
+        parallel: false,
+        no_network: false,
+    }
+    let chosen = false
+    let i: u64 = 0
+    while i < args.len() {
+        let word = args[i].clone()
+        i += 1
+        let in_task = chosen && o.action is .Do && o.words.len() > 0
+        if word == "--" && in_task {
+            // Only a `--` that protects a Dunner flag is removed. Any other one
+            // is for the tool, as in `cargo test -- --nocapture`.
+            if i < args.len() && (is_run_flag(args[i]) || args[i] == "--json") {
+                while i < args.len() {
+                    o.words.push(args[i].clone())
+                    i += 1
+                }
+            } else {
+                o.words.push(word)
+            }
+            continue
+        }
+        if word == "--" {
+            while i < args.len() {
+                if o.action is .Do { o.words.push(args[i].clone()) } else { o.command.push(args[i].clone()) }
+                i += 1
+            }
+            break
+        }
+        if in_task && !is_run_flag(word) && !(word == "--json" && o.dry_run) {
+            o.words.push(word)
+            continue
+        }
+        if word == "-h" || word == "--help" {
+            o.action = .Help
+            return o
+        }
+        if word == "--version" {
+            o.action = .Version
+            return o
+        }
+        if !word.starts_with("-") {
+            if chosen {
+                o.words.push(word)
+            } else if action(word) is .Some(found) {
+                o.action = found
+                chosen = true
+            } else {
+                fail UsageError { message: "unknown command '${word}'. Did you mean 'dunner do ${word}'?" }
+            }
+            continue
+        }
+
+        // Flags, written as `--flag value` or `--flag=value`.
+        let flag = word.clone()
+        let value = ""
+        let inline = false
+        if word.starts_with("--") && word.contains("=") {
+            let at = word.find("=") ?? 0
+            flag = word[0..at].clone()
+            value = word[at + 1..word.len()].clone()
+            inline = true
+        }
+        if takes_value(flag) {
+            if !inline {
+                if i >= args.len() { fail UsageError { message: "'${flag}' needs a value" } }
+                value = args[i].clone()
+                i += 1
+            }
+            if flag == "-t" || flag == "--task-file" {
+                o.task_file = value
+            } else if flag == "-e" || flag == "--env-file" {
+                o.env_file = value
+            } else if flag == "-C" || flag == "--context" {
+                o.context = value
+            } else if flag == "--name" {
+                o.name = value
+            } else if flag == "--image" {
+                o.image = value
+            } else if flag == "--description" {
+                o.description = value
+            } else {
+                o.ports.push(value)
+            }
+        } else if flag == "--json" {
+            o.json = true
+        } else if flag == "--dry-run" {
+            o.dry_run = true
+        } else if flag == "-v" || flag == "--verbose" {
+            o.verbose = true
+        } else if flag == "--force-pull" {
+            o.force_pull = true
+        } else if flag == "-A" || flag == "--async" {
+            o.parallel = true
+        } else if flag == "--no-network" {
+            o.no_network = true
+        } else if flag != "--no-color" {
+            fail UsageError { message: "unknown flag '${flag}'. Run 'dunner help'." }
+        }
+    }
+    o
+}

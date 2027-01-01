@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>For vibe coders</title>
+<meta name="description" content="Check, run and preview your app with your AI agent.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="index.html"><img src="logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="getting-started.html">Get started</a>
+    <a href="recipes.html">Recipes</a>
+    <a href="agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="recipes.html">Recipes</a></li>
+<li><a href="vibe-coders.html" aria-current="page">For vibe coders</a></li>
+<li><a href="agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="task-file.html">Task file</a></li>
+<li><a href="cli.html">Commands</a></li>
+<li><a href="security.html">Security</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="dev/index.html">Developer guide</a></li>
+<li><a href="dev/architecture.html">Architecture</a></li>
+<li><a href="dev/sdk.html">SDK</a></li>
+<li><a href="dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>For vibe coders</h1>
+<p>You build by asking an AI agent. The agent often wants to install things on your computer.
+Dunner gives it another way: run the tool in a container, and keep your computer clean.</p>
+<p>You need Docker Desktop (or OrbStack) and Dunner. See <a href="getting-started.html">Getting started</a>.</p>
+<h2 id="paste-this-into-your-agent">Paste this into your agent</h2>
+<pre><code class="language-text">This project uses Dunner to run tools. Run &quot;dunner guide&quot; and follow it.
+Save those instructions in AGENTS.md (or CLAUDE.md).
+Do not install tools on my computer. Add a Dunner task instead.
+</code></pre>
+<h2 id="check-before-you-deploy">Check before you deploy</h2>
+<pre><code class="language-sh">dunner add ship-check
+dunner do ship-check
+</code></pre>
+<p>It runs three checks and stops at the first one that fails:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Looks for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gitleaks</code></td>
+<td>Passwords and API keys in your files, including <code>.env</code> and downloaded packages</td>
+</tr>
+<tr>
+<td><code>deps-check</code></td>
+<td>Packages with known security holes</td>
+</tr>
+<tr>
+<td><code>semgrep</code></td>
+<td>Risky code, such as running user input in a shell</td>
+</tr>
+</tbody>
+</table>
+<p>A failure is a list of things to look at. Give the output to your agent and ask it to explain.</p>
+<p>A pass does not prove your app is secure. These tools do not check your database access rules or your login logic.</p>
+<h2 id="start-a-database">Start a database</h2>
+<pre><code class="language-sh">dunner add postgres
+dunner do postgres        # keep this terminal open
+</code></pre>
+<p>Your app connects to <code>postgres://postgres:postgres@localhost:5432/postgres</code>.
+Press Ctrl+C to stop. <strong>The data is then deleted.</strong> Use it for development only. <code>redis</code> works the same way, on port 6379.</p>
+<h2 id="take-a-picture-of-your-app">Take a picture of your app</h2>
+<p>Start your app, then:</p>
+<pre><code class="language-sh">dunner add screenshot
+dunner do screenshot http://host.docker.internal:3000 page.png
+</code></pre>
+<p>Inside a container, <code>host.docker.internal</code> means your computer. <code>localhost</code> means the container itself.
+On Linux, your app must listen on <code>0.0.0.0</code>, not only on <code>127.0.0.1</code>.</p>
+<p>The first run downloads a large image (about 2.5 GB).</p>
+<h2 id="know-the-limit">Know the limit</h2>
+<p>Dunner isolates the tools you run through it. It does not isolate your AI agent, which can still run commands on your computer.
+For that, use your agent's sandbox. The two work well together.</p>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="recipes.html">Recipes</a><a class="next" href="agents.html">For AI agents</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

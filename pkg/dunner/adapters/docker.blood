@@ -1,0 +1,345 @@
+namespace dunner.adapters
+
+// Runs planned steps with the Docker command line (or a compatible one such as
+// Podman). Using the command line means private registries, remote engines and
+// credentials work exactly as they already do on your machine.
+
+/// Variables that change how the docker command itself behaves. A task must not
+/// be able to set them on the host.
+priv fn is_host_sensitive(key: str) -> bool {
+    key == "PATH" || key == "HOME" || key.starts_with("DOCKER_") || key.starts_with("CONTAINER")
+        || key.starts_with("PODMAN_") || key.starts_with("XDG_") || key.starts_with("LD_")
+        || key.starts_with("DYLD_")
+}
+
+priv fn runs_as_root(user: str) -> bool {
+    user.is_empty() || user == "0" || user == "root" || user.starts_with("0:") || user.starts_with("root:")
+}
+
+priv fn has_env(step: dunner.PlannedStep, key: str) -> bool {
+    for env in step.envs {
+        if env.key == key { return true }
+    }
+    false
+}
+
+/// `-e` flags. Secret values are passed by name only, so they do not show up in
+/// the process list.
+priv fn env_args(step: dunner.PlannedStep, mut args: Vec<str>) {
+    for env in step.envs {
+        args.push("-e")
+        if env.secret && !is_host_sensitive(env.key) {
+            args.push(env.key.clone())
+        } else {
+            args.push("${env.key}=${env.value}")
+        }
+    }
+    // A normal user has no home folder inside most images.
+    if !runs_as_root(step.user) && !has_env(step, "HOME") {
+        args.push("-e")
+        args.push("HOME=/tmp")
+    }
+}
+
+priv fn mount_field(name: str, value: str) -> str {
+    if !value.contains(",") && !value.contains("\"") { return "${name}=${value}" }
+    "\"${name}=${value.replace("\"", "\"\"")}\""
+}
+
+priv fn mount_arg(source: str, target: str, writable: bool) -> str {
+    let out = "type=bind,${mount_field("source", source)},${mount_field("target", target)}"
+    if !writable { out.push(",readonly") }
+    out
+}
+
+/// Ports listen on this computer only, unless an address is written.
+pub fn publish_arg(port: str) -> str {
+    match port.split(":").len() {
+        1 => "127.0.0.1:${port}:${port}",
+        2 => "127.0.0.1:${port}",
+        _ => port.clone(),
+    }
+}
+
+/// The flags shared by every way of starting the container of a step.
+priv fn container_args(step: dunner.PlannedStep, project_dir: str) -> Vec<str> {
+    let args: Vec<str> = ["run", "--rm", "--init", "--security-opt", "no-new-privileges"]
+    if !step.user.is_empty() {
+        args.push("--user")
+        args.push(step.user.clone())
+    }
+    args.push("--workdir")
+    args.push(step.workdir.clone())
+    let project_replaced = false
+    for mount in step.mounts {
+        if mount.target == dunner.PROJECT_MOUNT { project_replaced = true }
+    }
+    if !project_replaced {
+        args.push("--mount")
+        args.push(mount_arg(project_dir, dunner.PROJECT_MOUNT, true))
+    }
+    for mount in step.mounts {
+        args.push("--mount")
+        args.push(mount_arg(mount.source, mount.target, mount.writable))
+    }
+    for port in step.ports {
+        args.push("--publish")
+        args.push(publish_arg(port))
+    }
+    if !step.network {
+        args.push("--network")
+        args.push("none")
+    } else {
+        // Lets a task reach your own machine by name. Docker Desktop has this
+        // already; Linux needs it.
+        args.push("--add-host=host.docker.internal:host-gateway")
+    }
+    env_args(step, mut args)
+    args
+}
+
+/// Quotes one word for a POSIX shell, only when needed.
+pub fn shell_word(word: str) -> str {
+    let plain = !word.is_empty()
+    for i in 0..word.len() {
+        let c = word.byte(i)
+        let safe = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+            || c == '-' || c == '_' || c == '.' || c == '/' || c == ':' || c == '=' || c == ','
+            || c == '@'
+        if !safe { plain = false }
+    }
+    if plain { word.clone() } else { "'${word.replace("'", "'\\''")}'" }
+}
+
+/// Arguments that start the container several commands will share.
+pub fn keeper_args(step: dunner.PlannedStep, project_dir: str, name: str) -> Vec<str> {
+    let args = container_args(step, project_dir)
+    for a in ["-i", "--name", name.clone(), "--entrypoint", "cat", step.image.clone()] {
+        args.push(a.clone())
+    }
+    args
+}
+
+/// Arguments that run one command inside the shared container.
+pub fn exec_args(step: dunner.PlannedStep, name: str, command: [str]) -> Vec<str> {
+    let args: Vec<str> = ["exec", "--workdir", step.workdir.clone()]
+    if !step.user.is_empty() {
+        args.push("--user")
+        args.push(step.user.clone())
+    }
+    args.push(name.clone())
+    for word in command { args.push(word.clone()) }
+    args
+}
+
+priv fn shell_line(program: str, args: [str]) -> str {
+    let words: Vec<str> = [shell_word(program)]
+    for word in args { words.push(shell_word(word)) }
+    std.text.join(words, " ")
+}
+
+/// What `--dry-run` prints: the commands Dunner would run, with secrets hidden.
+pub fn preview(step: dunner.PlannedStep, project_dir: str, program: str) -> Vec<str> {
+    let name = "dunner-${step.number}"
+    let lines: Vec<str> = [shell_line(program, keeper_args(step, project_dir, name))]
+    for command in step.commands { lines.push(shell_line(program, exec_args(step, name, command))) }
+    lines
+}
+
+priv fn exit_code(status: std.sys.Exit) -> u8 {
+    match status {
+        .Code { code } => code,
+        _ => 128,
+    }
+}
+
+/// Builds the host command. Secret values travel in its environment.
+/// `host_env` is this process's environment as `KEY=VALUE` lines.
+priv fn host_command(program: str, args: [str], step: dunner.PlannedStep, host_env: [str]) -> std.sys.Command {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    let secrets = false
+    for env in step.envs {
+        if env.secret && !is_host_sensitive(env.key) { secrets = true }
+    }
+    if secrets {
+        let merged: Vec<str> = []
+        for line in host_env {
+            let replaced = false
+            for env in step.envs {
+                if env.secret && !is_host_sensitive(env.key) && line.starts_with("${env.key}=") {
+                    replaced = true
+                }
+            }
+            if !replaced { merged.push(line.clone()) }
+        }
+        for env in step.envs {
+            if env.secret && !is_host_sensitive(env.key) { merged.push("${env.key}=${env.value}") }
+        }
+        cmd.env = .Some(merged)
+    }
+    cmd
+}
+
+priv fn start_failed(program: str, detail: str) -> str {
+    "could not start '${program}' (${detail}). Is it installed and on your PATH? Run 'dunner doctor'."
+}
+
+/// Runs a host command and returns it, whatever its exit code.
+priv fn execute(program: str, move cmd: std.sys.Command) -> std.sys.Output
+    needs { std.sys.Process }
+    fails { dunner.app.Failure }
+{
+    try { std.sys.Process.run_status(cmd)? } catch {
+        e => fail dunner.app.Failure { message: start_failed(program, "${e}") },
+    }
+}
+
+priv fn quiet(program: str, args: [str]) -> std.sys.Output
+    needs { std.sys.Process }
+    fails { dunner.app.Failure }
+{
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    execute(program, cmd)?
+}
+
+priv fn inherit(mut cmd: std.sys.Command) {
+    cmd.stdout = std.sys.Stream.Inherit
+    cmd.stderr = std.sys.Stream.Inherit
+}
+
+priv fn has_image(program: str, image: str) -> bool
+    needs { std.sys.Process }
+    fails { dunner.app.Failure }
+{
+    quiet(program, ["image", "inspect", image.clone()])?.status == std.sys.Exit.Code { code: 0 }
+}
+
+priv fn pull(program: str, image: str, options: dunner.app.RunOptions)
+    needs { std.sys.Process, std.sys.Stdio }
+    fails { dunner.app.Failure }
+{
+    let present = has_image(program, image)?
+    std.sys.Stdio.eprintln("Downloading image ${image} (this can take a minute)...")
+    let cmd = std.sys.command(program)
+    std.sys.arg(mut cmd, "pull")
+    if !options.verbose { std.sys.arg(mut cmd, "--quiet") }
+    std.sys.arg(mut cmd, image)
+    if options.verbose { inherit(mut cmd) }
+    let out = execute(program, cmd)?
+    if exit_code(out.status) != 0 && !present {
+        fail dunner.app.Failure {
+            message: "could not download image '${image}'. ${out.stderr.trim()}",
+        }
+    }
+}
+
+/// Runs one command and adds its output to `collected` when capturing.
+priv fn run_one(
+    program: str,
+    move cmd: std.sys.Command,
+    options: dunner.app.RunOptions,
+    mut collected: str,
+) -> u8 needs { std.sys.Process } fails { dunner.app.Failure } {
+    if !options.capture { inherit(mut cmd) }
+    let out = execute(program, cmd)?
+    collected.push(out.stdout)
+    collected.push(out.stderr)
+    exit_code(out.status)
+}
+
+/// Sends one line to the waiting `cat` and reads it back. The answer arrives as
+/// soon as the container runs, so there is no polling. Gives up after 60 seconds.
+priv fn answers(mut keeper: std.sys.IoChild) -> bool {
+    let line = std.bytes.of_str("\n")
+    try { std.sys.IoChild.write_all(mut keeper, line.view_of())? } catch { _ => return false }
+    let reply = std.bytes.Bytes.new()
+    for _ in 0..600 {
+        try { return std.sys.IoChild.read_stdout_within(mut keeper, mut reply, 100_000_000)? > 0 } catch {
+            e => if e.kind != std.sys.IoKind.TimedOut { return false },
+        }
+    }
+    false
+}
+
+/// Every step gets a container that waits on an input pipe, and each command runs
+/// inside it. Files written by one command are there for the next. If Dunner is
+/// stopped in any way, the pipe closes and the container removes itself.
+/// Returns nothing when the image is not on this computer yet.
+priv fn run_step(
+    program: str,
+    step: dunner.PlannedStep,
+    project_dir: str,
+    options: dunner.app.RunOptions,
+    host_env: [str],
+) -> Option<dunner.app.StepResult>
+    needs { std.sys.Process }
+    fails { dunner.app.Failure }
+{
+    let name = "dunner-${std.sys.Process.pid()}-${step.number}"
+    // Downloads are handled by `pull`, which tells the user what is happening.
+    let args: Vec<str> = []
+    for word in keeper_args(step, project_dir, name) {
+        args.push(word.clone())
+        if args.len() == 1 { args.push("--pull=never") }
+    }
+    let cmd = host_command(program, args, step, host_env)
+    let keeper = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())? } catch {
+        e => fail dunner.app.Failure { message: start_failed(program, "${e}") },
+    }
+    let ready = answers(mut keeper)
+
+    let collected = ""
+    let code: u8 = 0
+    let problem = ""
+    if ready {
+        for command in step.commands {
+            let exec = std.sys.command(program)
+            for a in exec_args(step, name, command) { std.sys.arg(mut exec, a) }
+            try { code = run_one(program, exec, options, mut collected)? } catch {
+                dunner.app.Failure { message } => problem = message.clone(),
+            }
+            if code != 0 || !problem.is_empty() { break }
+        }
+    }
+
+    let ended = try { std.sys.IoChild.close(move keeper)? } catch {
+        e => fail dunner.app.Failure { message: "could not stop the container: ${e}" },
+    }
+    if !ready {
+        if !has_image(program, step.image)? { return .None }
+        fail dunner.app.Failure {
+            message: "the container for '${step.image}' did not start. ${ended.stderr.trim()}",
+        }
+    }
+    if !problem.is_empty() { fail dunner.app.Failure { message: problem } }
+    .Some(dunner.app.StepResult { code, output: collected })
+}
+
+/// The real `Engine`. `program` is `docker`, `podman`, or a path to one.
+pub layer DockerEngine(move program: str, move host_env: Vec<str>): dunner.app.Engine
+    needs { std.sys.Process, std.sys.Stdio }
+{
+    fn check() -> str fails { dunner.app.Failure } {
+        let out = quiet(program, ["version", "--format", "{{.Server.Version}}"])?
+        if exit_code(out.status) != 0 {
+            fail dunner.app.Failure {
+                message: "'${program}' is installed but not running. Start Docker Desktop, OrbStack or the Docker service.\n${out.stderr.trim()}",
+            }
+        }
+        out.stdout.trim()
+    }
+
+    fn run(step: dunner.PlannedStep, project_dir: str, options: dunner.app.RunOptions) -> dunner.app.StepResult
+        fails { dunner.app.Failure }
+    {
+        if options.force_pull { pull(program, step.image, options)? }
+        if run_step(program, step, project_dir, options, host_env)? is .Some(done) { return done.clone() }
+        pull(program, step.image, options)?
+        match run_step(program, step, project_dir, options, host_env)? {
+            .Some(done) => done.clone(),
+            .None => fail dunner.app.Failure { message: "the container for '${step.image}' did not start" },
+        }
+    }
+}

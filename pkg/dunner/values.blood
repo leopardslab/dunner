@@ -1,0 +1,131 @@
+namespace dunner
+
+// Small value rules: env entries, mounts, ports, host references, arguments.
+
+/// Splits `KEY=VALUE` at the first `=`. The value may contain more `=` signs.
+pub fn parse_env(entry: str) -> Option<EnvVar> {
+    let at = entry.find("=") ?? 0
+    if at == 0 { return .None }
+    .Some(EnvVar { key: entry[0..at].clone(), value: entry[at + 1..entry.len()].clone() })
+}
+
+/// A directory shared between the host and the container.
+pub struct Mount {
+    pub source: str
+    pub target: str
+    pub writable: bool
+}
+
+/// Reads `source:target[:mode]`. Mode `r` (default) is read-only; `w`, `rw`
+/// and `wr` can write.
+pub fn parse_mount(text: str) -> Option<Mount> {
+    let parts = text.split(":")
+    if parts.len() < 2 || parts.len() > 3 { return .None }
+    if parts[0].is_empty() || !parts[1].starts_with("/") { return .None }
+    let writable = false
+    if parts.len() == 3 {
+        let mode = parts[2].clone()
+        if mode == "w" || mode == "rw" || mode == "wr" {
+            writable = true
+        } else if mode != "r" && mode != "ro" {
+            return .None
+        }
+    }
+    .Some(Mount { source: parts[0].clone(), target: parts[1].clone(), writable })
+}
+
+/// A port is `3000`, `8080:3000` or `127.0.0.1:8080:3000`.
+pub fn is_port(text: str) -> bool {
+    let parts = text.split(":")
+    if parts.len() == 0 || parts.len() > 3 { return false }
+    let first: u64 = if parts.len() == 3 { 1 } else { 0 }
+    for i in first..parts.len() {
+        let n = std.num.parse_u64(parts[i]) ?? 0
+        if n == 0 || n > 65535 { return false }
+    }
+    true
+}
+
+/// A host reference was not set in `.env` or in the environment.
+@derive(Eq, Show)
+pub struct MissingVariable {
+    pub name: str
+}
+
+/// True when the text holds at least one ``$NAME`` host reference.
+pub fn has_reference(text: str) -> bool {
+    text.contains("`$")
+}
+
+/// Replaces every ``$NAME`` with its value. An empty value counts as missing.
+pub fn expand(text: str, vars: Map<str, str>) -> str fails { MissingVariable } {
+    if !has_reference(text) { return text.clone() }
+    let out = ""
+    let at: u64 = 0
+    while at < text.len() {
+        let open = text.find_from("`$", at) ?? text.len()
+        out.push(text[at..open])
+        if open == text.len() { break }
+        let close = text.find_from("`", open + 2) ?? text.len()
+        if close == text.len() {
+            out.push(text[open..text.len()])
+            break
+        }
+        let name = text[open + 2..close].clone()
+        let value = vars.get(name) ?? ""
+        if value.is_empty() { fail MissingVariable { name } }
+        out.push(value)
+        at = close + 1
+    }
+    out
+}
+
+/// A command used `$2` but only one argument was given.
+@derive(Copy, Eq, Show)
+pub struct MissingArgument {
+    pub index: u64
+}
+
+priv fn is_digit(byte: u8) -> bool {
+    byte >= '0' && byte <= '9'
+}
+
+/// Replaces `$1`, `$2`, ... inside one word with task arguments.
+pub fn substitute(word: str, args: [str]) -> str fails { MissingArgument } {
+    let out = ""
+    let copied: u64 = 0
+    let at: u64 = 0
+    while at + 1 < word.len() {
+        if word.byte(at) != '$' || !is_digit(word.byte(at + 1)) || word.byte(at + 1) == '0' {
+            at += 1
+            continue
+        }
+        let end = at + 1
+        let index: u64 = 0
+        while end < word.len() && is_digit(word.byte(end)) && index < 1000 {
+            index = index * 10 + (word.byte(end) - '0').to_u64()
+            end += 1
+        }
+        if index > args.len() { fail MissingArgument { index } }
+        out.push(word[copied..at])
+        out.push(args[index - 1])
+        copied = end
+        at = end
+    }
+    out.push(word[copied..word.len()])
+    out
+}
+
+/// Substitutes a whole command. A word that is exactly `$@` becomes every
+/// argument, each as its own word.
+pub fn substitute_command(command: [str], args: [str]) -> Vec<str> fails { MissingArgument } {
+    let out: Vec<str> = []
+    for word in command {
+        if word == "$@" {
+            for arg in args { out.push(arg.clone()) }
+        } else {
+            out.push(substitute(word, args)?)
+        }
+    }
+    out
+}

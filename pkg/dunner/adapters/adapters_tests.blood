@@ -1,0 +1,156 @@
+namespace dunner.adapters
+
+priv fn problems(text: str) -> str {
+    let all = ""
+    try {
+        for p in read_task_file(text)?.problems { all.push("${p.at}|${p.message}\n") }
+    } catch {
+        dunner.app.Failure { message } => all = message.clone(),
+    }
+    all
+}
+
+test "reads every field" {
+    let parsed = read_task_file(r#"
+envs: [A=1]
+tasks:
+  t:
+    description: hi
+    steps:
+      - image: alpine:3.20
+        dir: web
+        user: root
+        network: false
+        ports: [3000]
+        commands:
+          - [echo, one]
+          - [echo, two]
+      - follow: t2
+        args: x
+  t2:
+    steps:
+      - image: alpine:3.20
+        run: echo $HOME && ls
+"#)?
+    assert parsed.problems.len() == 0
+    assert parsed.file.tasks.len() == 2
+    assert parsed.file.tasks[0].description == "hi"
+    let .Container(first) = parsed.file.tasks[0].steps[0] else {
+        std.test.fail_msg("container")
+        return
+    }
+    assert first.commands.len() == 2
+    assert !first.network
+    assert first.ports[0] == "3000"
+    let .Follow(second) = parsed.file.tasks[0].steps[1] else {
+        std.test.fail_msg("follow")
+        return
+    }
+    assert second.args[0] == "x"
+    let .Container(run) = parsed.file.tasks[1].steps[0] else {
+        std.test.fail_msg("run")
+        return
+    }
+    assert run.script == "echo $$HOME && ls"
+}
+
+test "anchors and merge keys work" {
+    let parsed = read_task_file(r#"
+x-base: &base
+  image: alpine:3.20
+  user: root
+tasks:
+  t:
+    steps:
+      - <<: *base
+        command: [id]
+"#)?
+    assert parsed.problems.len() == 0
+    let .Container(step) = parsed.file.tasks[0].steps[0] else {
+        std.test.fail_msg("container")
+        return
+    }
+    assert step.image == "alpine:3.20"
+    assert step.user == "root"
+}
+
+test "typos and wrong shapes are reported, not ignored" {
+    assert problems("task: {}").contains("unknown key 'task'")
+    assert problems("tasks:\n  t:\n    step: []").contains("unknown key 'step'")
+    assert problems("tasks:\n  t:\n    steps: nope").contains("expected a list")
+    assert problems("tasks:\n  t:\n    steps:\n      - envs: [BAD]").contains("KEY=VALUE")
+    assert problems("tasks:\n  t:\n    steps:\n      - run: a\n        command: [b]").contains("only one of")
+    assert problems("tasks:\n  t:\n    steps:\n      - follow: t\n        image: a").contains("cannot also set")
+    assert problems("tasks: [").contains("not valid YAML")
+}
+
+test "dotenv handles comments, quotes and export" {
+    let entries = parse_dotenv("# c\nexport A=1\nB=\"two # not a comment\"\nC=three # comment\nbad line\n")
+    assert entries.len() == 3
+    assert entries[0].key == "A"
+    assert entries[1].value == "two # not a comment"
+    assert entries[2].value == "three"
+}
+
+priv fn planned() -> dunner.PlannedStep {
+    dunner.PlannedStep {
+        number: 1,
+        task: "t",
+        name: "",
+        image: "alpine:3.20",
+        workdir: "/dunner",
+        commands: [["echo", "it's"]],
+        envs: [
+            dunner.PlannedEnv { key: "TOKEN", value: "s3cret", secret: true },
+            dunner.PlannedEnv { key: "PATH", value: "/x", secret: true },
+            dunner.PlannedEnv { key: "A", value: "1", secret: false },
+        ],
+        mounts: [dunner.Mount { source: "/data", target: "/data", writable: false }],
+        ports: ["3000"],
+        user: "1000:1000",
+        network: false,
+    }
+}
+
+test "docker arguments are safe by default" {
+    let line = std.text.join(keeper_args(planned(), "/work", "c1"), " ")
+    assert line.contains("--security-opt no-new-privileges")
+    assert line.contains("type=bind,source=/work,target=/dunner")
+    assert line.contains("source=/data,target=/data,readonly")
+    assert line.contains("--publish 127.0.0.1:3000:3000")
+    assert line.contains("--network none")
+    assert line.contains("-e TOKEN -e")
+    assert !line.contains("s3cret")
+    assert line.contains("-e A=1")
+    assert line.contains("-e HOME=/tmp")
+    assert line.ends_with("--name c1 --entrypoint cat alpine:3.20")
+}
+
+test "a variable that steers docker itself is never set on the host" {
+    assert std.text.join(keeper_args(planned(), "/work", "c1"), " ").contains("-e PATH=/x")
+}
+
+test "preview shows the container and each command, quoted for the shell" {
+    let step = planned()
+    step.commands.push(["true"])
+    let lines = preview(step, "/work", "docker")
+    assert lines.len() == 3
+    assert lines[0].contains("--entrypoint cat")
+    assert lines[1] == "docker exec --workdir /dunner --user 1000:1000 dunner-1 echo 'it'\\''s'"
+    assert lines[2].ends_with("dunner-1 true")
+}
+
+test "a key written twice is reported" {
+    assert problems("tasks:\n  a:\n    steps:\n      - image: x\n        image: y\n        run: ls").contains("written twice")
+    assert problems("tasks: {}\ntasks: {}").contains("written twice")
+}
+
+test "a list of anchors can be merged and self-reference ends" {
+    assert problems("x-a: &a {image: alpine}\nx-b: &b {run: ls}\ntasks:\n  t:\n    steps:\n      - <<: [*a, *b]") == ""
+    assert problems("x-a: &x {<<: *x}\ntasks: *x").contains("merge")
+}
+
+test "dotenv keeps escaped quotes" {
+    let entries = parse_dotenv(r#"V="say \"hi\" now""#)
+    assert entries[0].value == r#"say "hi" now"#
+}

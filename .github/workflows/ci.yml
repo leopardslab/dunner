@@ -1,0 +1,53 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Check, test and docs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: ./.github/actions/setup-blood
+      - run: blood check
+      - run: blood test
+      # Lint does not fail the build. It still reports warnings today.
+      - run: blood lint
+        continue-on-error: true
+      - name: Lint shell scripts
+        run: shellcheck install.sh .github/smoke.sh
+      - name: docs/ must match its sources
+        run: |
+          blood run sitegen.main
+          git diff --exit-code docs
+          new=$(git ls-files --others --exclude-standard docs)
+          if [ -n "$new" ]; then
+            echo "Files in docs/ that are not committed: $new" >&2
+            exit 1
+          fi
+
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            cpu: x86-64
+            smoke: --docker
+          - os: macos-15
+            cpu: generic
+            smoke: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: ./.github/actions/setup-blood
+      - name: Build
+        env:
+          BLOOD_CPU: ${{ matrix.cpu }}
+        run: blood build dunnercli.main --release -o dunner
+      - name: Smoke test
+        run: sh .github/smoke.sh ./dunner ${{ matrix.smoke }}

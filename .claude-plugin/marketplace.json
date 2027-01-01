@@ -1,0 +1,14 @@
+{
+  "name": "dunner",
+  "owner": {
+    "name": "leopardslab"
+  },
+  "description": "The Dunner skill for coding agents.",
+  "plugins": [
+    {
+      "name": "dunner",
+      "source": "./",
+      "description": "Run tools in containers with Dunner instead of installing them."
+    }
+  ]
+}

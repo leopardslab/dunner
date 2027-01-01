@@ -1,0 +1,259 @@
+namespace dunner
+
+// Turns a task name and arguments into the exact list of containers to run.
+// Planning is pure: it reads no files and starts nothing. That is why
+// `--dry-run` can show precisely what a real run would do.
+
+/// What planning needs to know about the computer.
+pub struct Host {
+    /// Values from the environment, with `.env` entries laid over them.
+    pub vars: Map<str, str>
+    pub home: str
+    /// The folder mounted into the container, as an absolute path.
+    pub project_dir: str
+    /// The user to run as when a step names none, such as `501:20`.
+    pub default_user: str
+}
+
+/// The same computer, but every variable's value is its own name, such as
+/// `$TOKEN`. Plans made with it are safe to print.
+pub fn Host.without_values(host: Host) -> Host {
+    let vars: Map<str, str> = Map.new()
+    for name in host.vars.keys_view() {
+        let set = !(host.vars.get(name) ?? "").is_empty()
+        vars.insert(name.clone(), if set { "$$${name}" } else { "" })
+    }
+    Host {
+        vars,
+        home: host.home.clone(),
+        project_dir: host.project_dir.clone(),
+        default_user: host.default_user.clone(),
+    }
+}
+
+/// An environment variable for one container. `secret` values came from the
+/// host and must never be printed.
+pub struct PlannedEnv {
+    pub key: str
+    pub value: str
+    pub secret: bool
+}
+
+/// One container to run, fully resolved.
+pub struct PlannedStep {
+    /// Position in the plan, starting at 1.
+    pub number: u64
+    pub task: str
+    pub name: str
+    pub image: str
+    pub workdir: str
+    pub commands: Vec<Vec<str>>
+    pub envs: Vec<PlannedEnv>
+    pub mounts: Vec<Mount>
+    pub ports: Vec<str>
+    pub user: str
+    pub network: bool
+}
+
+pub struct Plan {
+    pub steps: Vec<PlannedStep>
+}
+
+@derive(Eq, Show)
+pub enum PlanError {
+    UnknownTask { name: str },
+    NoVariable { task: str, name: str },
+    NoArgument { task: str, index: u64 },
+    BadMount { task: str, mount: str },
+    Loop { task: str },
+}
+
+pub fn PlanError.message(e: PlanError) -> str {
+    match e {
+        .UnknownTask { name } => "there is no task named '${name}'. Run 'dunner tasks' to see them.",
+        .NoVariable { task, name } =>
+            "task '${task}' needs the variable ${name}. Set it in your shell or in the .env file.",
+        .NoArgument { task, index } =>
+            "task '${task}' needs argument $$${index}. Pass it after the task name.",
+        .BadMount { task, mount } => "task '${task}' has a bad mount '${mount}'.",
+        .Loop { task } => "task '${task}' follows itself, so it would never end.",
+    }
+}
+
+/// The folder where the project is mounted inside every container.
+pub const PROJECT_MOUNT: str = "/dunner"
+
+/// Deepest chain of `follow` steps that is allowed.
+priv const MAX_DEPTH: u64 = 32
+
+pub fn plan(file: TaskFile, task: str, args: [str], host: Host) -> Plan fails { PlanError } {
+    let steps: Vec<PlannedStep> = []
+    plan_task(file, task, args, host, [], [], 0, mut steps)?
+    for i in 0..steps.len() { steps[i].number = i + 1 }
+    Plan { steps }
+}
+
+/// `outer_envs` and `outer_mounts` come from the `follow` step that called
+/// this task. They win over the task's and the file's own values.
+priv fn plan_task(
+    file: TaskFile,
+    name: str,
+    args: [str],
+    host: Host,
+    outer_envs: [EnvVar],
+    outer_mounts: [str],
+    depth: u64,
+    mut steps: Vec<PlannedStep>,
+) fails { PlanError } {
+    if depth > MAX_DEPTH { fail PlanError.Loop { task: name.clone() } }
+    let .Some(i) = file.task_index(name) else { fail PlanError.UnknownTask { name: name.clone() } }
+    for step in file.tasks[i].steps {
+        match step {
+            .Follow(follow) => {
+                let passed: Vec<str> = []
+                for word in follow.args {
+                    if word == "$@" {
+                        for arg in args { passed.push(arg.clone()) }
+                    } else {
+                        passed.push(argument(name, word, args)?)
+                    }
+                }
+                plan_task(
+                    file, follow.task, passed, host, follow.envs, follow.mounts, depth + 1, mut steps,
+                )?
+            },
+            .Container(container) => steps.push(
+                plan_container(file, i, container, args, host, outer_envs, outer_mounts)?,
+            ),
+        }
+    }
+}
+
+priv fn argument(task: str, word: str, args: [str]) -> str fails { PlanError } {
+    try { substitute(word, args)? } catch {
+        MissingArgument { index } => fail PlanError.NoArgument { task: task.clone(), index },
+    }
+}
+
+priv fn resolve(task: str, text: str, host: Host) -> str fails { PlanError } {
+    try { expand(text, host.vars)? } catch {
+        MissingVariable { name } => fail PlanError.NoVariable { task: task.clone(), name },
+    }
+}
+
+priv fn plan_container(
+    file: TaskFile,
+    index: u64,
+    step: ContainerStep,
+    args: [str],
+    host: Host,
+    outer_envs: [EnvVar],
+    outer_mounts: [str],
+) -> PlannedStep fails { PlanError } {
+    let task = file.tasks[index].name.clone()
+
+    let commands: Vec<Vec<str>> = []
+    if !step.script.is_empty() {
+        // "dunner" fills $0, so the first task argument is $1.
+        let command: Vec<str> = ["sh", "-ec", step.script.clone(), "dunner"]
+        for arg in args { command.push(arg.clone()) }
+        commands.push(command)
+    }
+    for command in step.commands {
+        let words = try { substitute_command(command, args)? } catch {
+            MissingArgument { index: n } => fail PlanError.NoArgument { task, index: n },
+        }
+        // `["$@"]` with no arguments leaves nothing to run.
+        if words.len() == 0 || words[0].is_empty() { fail PlanError.NoArgument { task, index: 1 } }
+        commands.push(words)
+    }
+
+    // Closest scope first. The first value seen for a key or target wins.
+    let envs: Vec<PlannedEnv> = []
+    let keys: Set<str> = Set.new()
+    add_envs(task, step.envs, host, mut keys, mut envs)?
+    add_envs(task, outer_envs, host, mut keys, mut envs)?
+    add_envs(task, file.tasks[index].envs, host, mut keys, mut envs)?
+    add_envs(task, file.envs, host, mut keys, mut envs)?
+
+    let mounts: Vec<Mount> = []
+    let targets: Set<str> = Set.new()
+    add_mounts(task, step.mounts, host, mut targets, mut mounts)?
+    add_mounts(task, outer_mounts, host, mut targets, mut mounts)?
+    add_mounts(task, file.tasks[index].mounts, host, mut targets, mut mounts)?
+    add_mounts(task, file.mounts, host, mut targets, mut mounts)?
+
+    let ports: Vec<str> = []
+    for port in step.ports { ports.push(resolve(task, argument(task, port, args)?, host)?) }
+
+    let dir = resolve(task, step.dir, host)?
+    let workdir = if dir.starts_with("/") || dir.starts_with("$$") {
+        dir
+    } else if dir.is_empty() || dir == "." {
+        PROJECT_MOUNT.clone()
+    } else {
+        std.path.join(PROJECT_MOUNT, dir)
+    }
+
+    let user = resolve(task, step.user, host)?
+    PlannedStep {
+        number: 0,
+        task: task.clone(),
+        name: step.name.clone(),
+        image: step.image.clone(),
+        workdir,
+        commands,
+        envs,
+        mounts,
+        ports,
+        user: if user.is_empty() { host.default_user.clone() } else { user },
+        network: step.network,
+    }
+}
+
+priv fn add_envs(
+    task: str,
+    source: [EnvVar],
+    host: Host,
+    mut keys: Set<str>,
+    mut out: Vec<PlannedEnv>,
+) fails { PlanError } {
+    for env in source {
+        if !keys.insert(env.key.clone()) { continue }
+        out.push(PlannedEnv {
+            key: env.key.clone(),
+            value: resolve(task, env.value, host)?,
+            secret: has_reference(env.value),
+        })
+    }
+}
+
+priv fn add_mounts(
+    task: str,
+    source: [str],
+    host: Host,
+    mut targets: Set<str>,
+    mut out: Vec<Mount>,
+) fails { PlanError } {
+    for text in source {
+        let resolved = resolve(task, text, host)?
+        let .Some(mount) = parse_mount(resolved) else {
+            fail PlanError.BadMount { task: task.clone(), mount: text.clone() }
+        }
+        if !targets.insert(mount.target.clone()) { continue }
+        out.push(Mount {
+            source: host_path(mount.source, host),
+            target: mount.target.clone(),
+            writable: mount.writable,
+        })
+    }
+}
+
+/// Makes a host path absolute. `~` is the home folder.
+pub fn host_path(path: str, host: Host) -> str {
+    if path == "~" { return host.home.clone() }
+    if path.starts_with("~/") { return std.path.join(host.home, path[2..path.len()].clone()) }
+    // A leading '$' only happens in a hidden-value plan. Leave it readable.
+    if path.starts_with("/") || path.starts_with("$$") { return path.clone() }
+    std.path.normalize(std.path.join(host.project_dir, path.clone()))
+}

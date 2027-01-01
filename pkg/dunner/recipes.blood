@@ -1,0 +1,107 @@
+namespace dunner
+
+// The built-in catalog. Recipes ship inside the program, so adding one needs no
+// download and runs no code from the internet. Images are pinned to a version.
+
+/// A ready-made task.
+pub struct Recipe {
+    pub name: str
+    pub description: str
+    pub image: str
+    pub command: Vec<str>
+    pub ports: Vec<str>
+    pub network: bool
+    /// `KEY=VALUE` lines written into the task.
+    pub envs: Vec<str>
+    /// Empty means your own user.
+    pub user: str
+    /// Other recipes this one runs in order. Then there is no image of its own.
+    pub follows: Vec<str>
+}
+
+priv fn recipe(name: str, description: str, image: str, command: [str]) -> Recipe {
+    Recipe {
+        name: name.clone(),
+        description: description.clone(),
+        image: image.clone(),
+        command: command.to_vec(),
+        ports: [],
+        network: true,
+        envs: [],
+        user: "",
+        follows: [],
+    }
+}
+
+/// The same recipe with no network access, for tools that only read files.
+priv fn offline(move r: Recipe) -> Recipe {
+    r.network = false
+    r
+}
+
+priv fn serving(move r: Recipe, port: str) -> Recipe {
+    r.ports.push(port.clone())
+    r
+}
+
+priv fn with_env(move r: Recipe, env: str) -> Recipe {
+    r.envs.push(env.clone())
+    r
+}
+
+/// A recipe that only runs other recipes.
+priv fn bundle(name: str, description: str, follows: [str]) -> Recipe {
+    let r = recipe(name, description, "", [])
+    r.follows = follows.to_vec()
+    r
+}
+
+/// For images that must start as root, such as database servers.
+priv fn as_root(move r: Recipe) -> Recipe {
+    r.user = "root"
+    r
+}
+
+pub fn catalog() -> Vec<Recipe> {
+    [
+        recipe("node", "Install packages with npm", "node:24-alpine", ["npm", "install"]),
+        serving(recipe("node-dev", "Start the npm dev server on port 3000", "node:24-alpine", ["npm", "run", "dev", "--", "--host", "0.0.0.0"]), "3000:3000"),
+        recipe("bun", "Install packages with Bun", "oven/bun:1", ["bun", "install"]),
+        recipe("python", "Run a Python script: dunner do python main.py", "python:3.13-slim", ["python", "$$@"]),
+        recipe("pytest", "Install requirements and run pytest", "python:3.13-slim", ["sh", "-c", "pip install --user -q -r requirements.txt pytest && python -m pytest"]),
+        recipe("go-test", "Run Go tests", "golang:1.25-alpine", ["go", "test", "./..."]),
+        recipe("rust-test", "Run Rust tests", "rust:1-slim", ["cargo", "test"]),
+        recipe("maven", "Build a Java project with Maven", "maven:3-eclipse-temurin-21", ["mvn", "-B", "-Dmaven.repo.local=.m2", "package"]),
+        recipe("ruby", "Run a Ruby script: dunner do ruby main.rb", "ruby:3.4-slim", ["ruby", "$$@"]),
+        recipe("php", "Run a PHP script: dunner do php index.php", "php:8-cli-alpine", ["php", "$$@"]),
+        recipe("prettier", "Format all files with Prettier", "node:24-alpine", ["npx", "--yes", "prettier@3", "--write", "."]),
+        offline(recipe("shellcheck", "Lint a shell script: dunner do shellcheck run.sh", "koalaman/shellcheck-alpine:v0.10.0", ["shellcheck", "$$@"])),
+        offline(recipe("hadolint", "Lint a Dockerfile: dunner do hadolint Dockerfile", "hadolint/hadolint:v2.12.0-alpine", ["hadolint", "$$@"])),
+        offline(recipe("gitleaks", "Scan the project for leaked secrets", "zricethezav/gitleaks:v8.18.4", ["gitleaks", "detect", "--no-git", "--source", "."])),
+        offline(recipe("yq", "Query YAML: dunner do yq .name app.yaml", "mikefarah/yq:4", ["yq", "$$@"])),
+        offline(recipe("ffmpeg", "Convert media: dunner do ffmpeg -i in.mp4 out.gif", "linuxserver/ffmpeg:version-7.1-cli", ["ffmpeg", "$$@"])),
+        offline(recipe("imagemagick", "Edit images: dunner do imagemagick in.png -resize 50% out.png", "dpokidov/imagemagick:7.1.1-47", ["magick", "$$@"])),
+        offline(recipe("pandoc", "Convert documents: dunner do pandoc README.md -o readme.html", "pandoc/core:3", ["pandoc", "$$@"])),
+        offline(recipe("mermaid", "Draw a diagram: dunner do mermaid flow.mmd flow.svg", "minlag/mermaid-cli:11.4.2", ["/home/mermaidcli/node_modules/.bin/mmdc", "-p", "/puppeteer-config.json", "-i", "$$1", "-o", "$$2"])),
+        offline(recipe("terraform-fmt", "Format Terraform files", "hashicorp/terraform:1.13", ["terraform", "fmt", "-recursive"])),
+        bundle("ship-check", "Before you deploy: secrets, risky dependencies and security bugs", ["gitleaks", "deps-check", "semgrep"]),
+        serving(with_env(as_root(recipe("postgres", "Throwaway Postgres on port 5432, password: postgres", "postgres:18-alpine", ["docker-entrypoint.sh", "postgres"])), "POSTGRES_PASSWORD=postgres"), "5432:5432"),
+        serving(recipe("redis", "Throwaway Redis on port 6379", "redis:8-alpine", ["redis-server", "--save", "", "--protected-mode", "no"]), "6379:6379"),
+        with_env(recipe("screenshot", "Picture of a web page: dunner do screenshot http://host.docker.internal:3000 page.png", "mcr.microsoft.com/playwright:v1.66.1-noble", ["npx", "--yes", "playwright@1.66.1", "screenshot", "$$@"]), "NPM_CONFIG_UPDATE_NOTIFIER=false"),
+        recipe("load-test", "Load test with k6: dunner do load-test run test.js", "grafana/k6:2.4.0", ["k6", "$$@"]),
+        with_env(recipe("semgrep", "Look for security bugs in your code", "semgrep/semgrep:1.190.0", ["semgrep", "scan", "--config", "p/default", "--metrics=off", "--error"]), "SEMGREP_SRC_DIRECTORY=/dunner"),
+        recipe("deps-check", "Find dependencies with known security holes", "ghcr.io/google/osv-scanner:v2.8.1", ["/osv-scanner", "scan", "source", "-r", "."]),
+        with_env(recipe("typecheck", "Check TypeScript types", "node:24-alpine", ["npx", "--yes", "--package=typescript", "tsc", "--noEmit"]), "NPM_CONFIG_UPDATE_NOTIFIER=false"),
+        with_env(recipe("biome", "Lint and format JavaScript: dunner do biome check .", "node:24-alpine", ["npx", "--yes", "@biomejs/biome@2", "$$@"]), "NPM_CONFIG_UPDATE_NOTIFIER=false"),
+        offline(recipe("ruff", "Lint and format Python: dunner do ruff check .", "ghcr.io/astral-sh/ruff:0.17.8-alpine", ["ruff", "$$@"])),
+        recipe("uv", "Run a Python script with its packages: dunner do uv main.py", "ghcr.io/astral-sh/uv:0.14.0-python3.13-alpine", ["uv", "run", "$$@"]),
+        offline(recipe("slides", "Slides from Markdown: dunner do slides talk.md -o talk.pdf", "marpteam/marp-cli:v4.5.2", ["node", "/home/marp/.cli/marp-cli.js", "--allow-local-files", "$$@"])),
+    ]
+}
+
+pub fn find_recipe(name: str) -> Option<Recipe> {
+    for r in catalog() {
+        if r.name == name { return .Some(r.clone()) }
+    }
+    .None
+}

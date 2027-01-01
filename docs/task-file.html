@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Task file</title>
+<meta name="description" content="Every key of .dunner.yaml.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="index.html"><img src="logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="getting-started.html">Get started</a>
+    <a href="recipes.html">Recipes</a>
+    <a href="agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="recipes.html">Recipes</a></li>
+<li><a href="vibe-coders.html">For vibe coders</a></li>
+<li><a href="agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="task-file.html" aria-current="page">Task file</a></li>
+<li><a href="cli.html">Commands</a></li>
+<li><a href="security.html">Security</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+<li><a href="migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="dev/index.html">Developer guide</a></li>
+<li><a href="dev/architecture.html">Architecture</a></li>
+<li><a href="dev/sdk.html">SDK</a></li>
+<li><a href="dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>Task file</h1>
+<p>Dunner reads <code>.dunner.yaml</code>. If it is not in the current folder, Dunner looks in the parent folders.</p>
+<h2 id="a-full-example">A full example</h2>
+<pre><code class="language-yaml">envs:                          # for every task
+  - APP_ENV=dev
+
+tasks:
+  test:
+    description: Run the tests
+    steps:
+      - name: unit
+        image: node:24-alpine
+        commands:
+          - [&quot;npm&quot;, &quot;ci&quot;]
+          - [&quot;npm&quot;, &quot;test&quot;]
+
+  deploy:
+    envs:
+      - AWS_ACCESS_KEY_ID=`$AWS_KEY`
+    steps:
+      - follow: test
+      - image: amazon/aws-cli:2.22.0
+        command: [&quot;aws&quot;, &quot;s3&quot;, &quot;sync&quot;, &quot;dist&quot;, &quot;s3://$1&quot;]
+</code></pre>
+<p>Run it with <code>dunner do deploy my-bucket</code>.</p>
+<h2 id="top-level">Top level</h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tasks</code></td>
+<td>Your tasks, by name</td>
+</tr>
+<tr>
+<td><code>envs</code></td>
+<td>Variables for every task, as <code>KEY=VALUE</code></td>
+</tr>
+<tr>
+<td><code>mounts</code></td>
+<td>Folders for every task</td>
+</tr>
+<tr>
+<td><code>x-...</code></td>
+<td>Ignored. Use it to hold YAML anchors.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="task">Task</h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>steps</code></td>
+<td>Required. They run in order. A failed step stops the task.</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>Shown by <code>dunner tasks</code></td>
+</tr>
+<tr>
+<td><code>envs</code>, <code>mounts</code></td>
+<td>For every step of this task</td>
+</tr>
+</tbody>
+</table>
+<p>A task name cannot contain spaces or start with <code>-</code>.</p>
+<h2 id="step">Step</h2>
+<p>A step either runs a container, or follows another task.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>image</code></td>
+<td>The container image</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td>One command, as a list: <code>[&quot;npm&quot;, &quot;test&quot;]</code></td>
+</tr>
+<tr>
+<td><code>commands</code></td>
+<td>Several commands. They share one container.</td>
+</tr>
+<tr>
+<td><code>run</code></td>
+<td>A shell script. The image must have <code>sh</code>.</td>
+</tr>
+<tr>
+<td><code>dir</code></td>
+<td>Working folder. A relative path starts at your project.</td>
+</tr>
+<tr>
+<td><code>envs</code></td>
+<td>Variables, as <code>KEY=VALUE</code></td>
+</tr>
+<tr>
+<td><code>mounts</code></td>
+<td>Extra folders</td>
+</tr>
+<tr>
+<td><code>ports</code></td>
+<td><code>&quot;3000&quot;</code>, <code>&quot;8080:3000&quot;</code> or <code>&quot;0.0.0.0:8080:3000&quot;</code></td>
+</tr>
+<tr>
+<td><code>network</code></td>
+<td><code>false</code> turns the network off</td>
+</tr>
+<tr>
+<td><code>user</code></td>
+<td><code>root</code>, a user id, or <code>uid:gid</code>. Default: you.</td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>A label shown while running</td>
+</tr>
+</tbody>
+</table>
+<p>Use only one of <code>command</code>, <code>commands</code> or <code>run</code>.</p>
+<p>Every image must have <code>cat</code>. Dunner uses it to keep the container open while your commands run.</p>
+<p>Tools cannot read piped input (<code>echo x | dunner do ...</code>). Give them a file.</p>
+<p>The image's own entry point is not used. The first word of your command is the program that starts.</p>
+<h2 id="follow">Follow</h2>
+<pre><code class="language-yaml">- follow: build
+  args: [&quot;prod&quot;]
+  envs: [&quot;MODE=release&quot;]
+</code></pre>
+<p><code>args</code> become <code>$1</code>, <code>$2</code> in the followed task. <code>envs</code> and <code>mounts</code> on this step win over the values in the followed task. They apply to that task only, not to tasks it follows in turn.</p>
+<h2 id="arguments">Arguments</h2>
+<p>In <code>command</code> and <code>commands</code>:</p>
+<ul>
+<li><code>$1</code>, <code>$2</code> are replaced by the first and second argument.</li>
+<li>A word that is exactly <code>$@</code> becomes all arguments.</li>
+</ul>
+<p>In <code>run</code>, they are normal shell variables. Dunner does not edit your script.</p>
+<pre><code class="language-yaml">- image: alpine:3.20
+  run: |
+    echo &quot;Hello $1&quot;
+    ls &quot;$@&quot;
+</code></pre>
+<p>Prefer <code>run</code> over <code>[&quot;sh&quot;, &quot;-c&quot;, &quot;... $1&quot;]</code>. With the second form, an argument is pasted into the script and can run as code.</p>
+<h2 id="variables-from-your-computer">Variables from your computer</h2>
+<p>Write <code>`$NAME`</code> with backticks. Dunner reads <code>NAME</code> from the <code>.env</code> file, then from your shell. The <code>.env</code> file wins.</p>
+<pre><code class="language-yaml">envs:
+  - API_TOKEN=`$API_TOKEN`
+</code></pre>
+<p>This works in <code>envs</code>, <code>mounts</code>, <code>ports</code>, <code>dir</code> and <code>user</code>. If the variable is missing or empty, Dunner stops and tells you.</p>
+<p>Your other shell variables are <strong>not</strong> passed into the container.</p>
+<p>If the same key is set in several places, the closest one wins: step, then <code>follow</code> step, then task, then file.</p>
+<h2 id="mounts">Mounts</h2>
+<pre><code class="language-yaml">mounts:
+  - ./data:/data        # read-only
+  - ~/.npm:/tmp/.npm:w  # can write
+</code></pre>
+<p>The left side is a path on your computer. It must exist. The right side is a path in the container.</p>
+<p>Your project folder is always mounted at <code>/dunner</code>, and tasks can write to it.</p>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="agents.html">For AI agents</a><a class="next" href="cli.html">Commands</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

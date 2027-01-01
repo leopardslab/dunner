@@ -1,0 +1,10 @@
+Package {
+    name: "dunnercli"
+    version: "3.0.0"
+    entry: "dunnercli.main"
+    deps: [
+        Dep { name: "dunner", source: .Path { path: "../../pkg/dunner" } },
+        Dep { name: "dunner.app", source: .Path { path: "../../pkg/dunner/app" } },
+        Dep { name: "dunner.adapters", source: .Path { path: "../../pkg/dunner/adapters" } },
+    ]
+}

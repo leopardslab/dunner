@@ -1,0 +1,209 @@
+namespace sitegen
+
+// Builds the documentation site: Markdown in site/content, theme in site/theme,
+// result in docs/ (served by GitHub Pages). Run from the repository root:
+//   blood run sitegen.main
+
+priv struct Page {
+    slug: str
+    group: str
+    title: str
+    description: str
+}
+
+priv fn page(slug: str, group: str, title: str, description: str) -> Page {
+    Page { slug: slug.clone(), group: group.clone(), title: title.clone(), description: description.clone() }
+}
+
+/// The site map, in reading order.
+priv fn pages() -> Vec<Page> {
+    [
+        page("index", "Start", "Home", "Run any tool without installing it."),
+        page("getting-started", "Start", "Getting started", "Install Dunner and run your first task."),
+        page("recipes", "Start", "Recipes", "Ready-made tasks you can add with one command."),
+        page("vibe-coders", "Start", "For vibe coders", "Check, run and preview your app with your AI agent."),
+        page("agents", "Start", "For AI agents", "How a coding agent should use Dunner."),
+        page("task-file", "Reference", "Task file", "Every key of .dunner.yaml."),
+        page("cli", "Reference", "Commands", "Every command and flag."),
+        page("security", "Reference", "Security", "What a task can and cannot reach."),
+        page("troubleshooting", "Reference", "Troubleshooting", "Common problems and their fixes."),
+        page("migrating", "Reference", "Moving from 2.x", "What changed from the Go version."),
+        page("dev/index", "Developers", "Developer guide", "Build, test and change Dunner."),
+        page("dev/architecture", "Developers", "Architecture", "The layers of the code and the domain words."),
+        page("dev/sdk", "Developers", "SDK", "Use Dunner's core in your own Blood program."),
+        page("dev/decisions", "Developers", "Decisions", "Why things are built this way."),
+    ]
+}
+
+priv fn root_of(slug: str) -> str {
+    if slug.contains("/") { "../" } else { "" }
+}
+
+priv fn nav(all: [Page], current: str) -> str {
+    let root = root_of(current)
+    let out = ""
+    let group = ""
+    for p in all {
+        if p.group != group {
+            if !group.is_empty() { out.push("</ul>\n") }
+            group = p.group.clone()
+            out.push("<p class=\"nav-group\">${group}</p>\n<ul>\n")
+        }
+        let mark = if p.slug == current { " aria-current=\"page\"" } else { "" }
+        out.push("<li><a href=\"${root}${p.slug}.html\"${mark}>${p.title}</a></li>\n")
+    }
+    out.push("</ul>")
+    out
+}
+
+priv fn pager(all: [Page], at: u64) -> str {
+    if at == 0 { return "" }
+    let root = root_of(all[at].slug)
+    let out = "<a class=\"prev\" href=\"${root}${all[at - 1].slug}.html\">${all[at - 1].title}</a>"
+    if at + 1 < all.len() {
+        out.push("<a class=\"next\" href=\"${root}${all[at + 1].slug}.html\">${all[at + 1].title}</a>")
+    }
+    out
+}
+
+/// GitHub-style anchor for a heading: lower case, spaces to '-', the rest dropped.
+priv fn anchor(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let in_tag = false
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c == '<' {
+            in_tag = true
+        } else if c == '>' {
+            in_tag = false
+        } else if !in_tag {
+            if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' {
+                out.push_byte(c)
+            } else if c >= 'A' && c <= 'Z' {
+                out.push_byte(c + 32)
+            } else if c == ' ' {
+                out.push_byte('-')
+            }
+        }
+    }
+    out.to_str() ?? ""
+}
+
+/// Gives every second and third level heading an id, so it can be linked to.
+priv fn add_anchors(html: str) -> str {
+    let out = ""
+    for line in html.split("\n") {
+        let done = false
+        for tag in ["h2", "h3"] {
+            let open = "<${tag}>"
+            let close = "</${tag}>"
+            if !done && line.starts_with(open) && line.ends_with(close) {
+                let inner = line[open.len()..line.len() - close.len()].clone()
+                out.push("<${tag} id=\"${anchor(inner)}\">${inner}${close}\n")
+                done = true
+            }
+        }
+        if !done {
+            out.push(line)
+            out.push("\n")
+        }
+    }
+    out
+}
+
+priv fn escape_html(text: str) -> str {
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+/// The list of all recipes, made from the code so it cannot get out of date.
+priv fn recipe_table(recipes: [dunner.Recipe]) -> str {
+    let out = "<table>\n<tr><th>Recipe</th><th>What it does</th></tr>\n"
+    for r in recipes {
+        out.push("<tr><td><code>${r.name}</code></td><td>${escape_html(r.description)}</td></tr>\n")
+    }
+    out.push("</table>")
+    out
+}
+
+priv fn render(markdown: str) -> str {
+    let html = md.to_html_with(markdown, md.Options.gfm())
+    // Pages link to each other as .md files, so the links also work on GitHub.
+    add_anchors(html.replace(".md\"", ".html\"").replace(".md#", ".html#"))
+}
+
+priv fn fill(template: str, p: Page, navigation: str, content: str, previous_next: str) -> str {
+    let kind = if p.slug == "index" { "home" } else { "doc" }
+    // Content goes in last, so text that looks like a placeholder stays as written.
+    template
+        .replace("{{title}}", p.title)
+        .replace("{{description}}", p.description)
+        .replace("{{body_class}}", kind)
+        .replace("{{nav}}", navigation)
+        .replace("{{pager}}", previous_next)
+        .replace("{{content}}", content.replace("{{root}}", root_of(p.slug)))
+        .replace("{{root}}", root_of(p.slug))
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_text(path)?
+}
+
+priv fn build() -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let all = pages()
+    let template = read("site/theme/page.html")?
+    std.sys.Fs.make_dir_all("docs/dev")?
+
+    let index = "# Dunner\n\n> Run project tools in containers, without installing them.\n\n"
+    let full = ""
+    let recipes = dunner.catalog()
+    let recipe_page = read("site/content/recipes.md")?
+    for r in recipes {
+        if !recipe_page.contains("| `${r.name}` |") {
+            std.sys.Stdio.eprintln("sitegen: site/content/recipes.md does not list the recipe '${r.name}'")
+            fail std.Malformed { at: 0 }
+        }
+    }
+    for i in 0..all.len() {
+        let p = all[i].clone()
+        let content = if p.slug == "index" {
+            read("site/theme/home.html")?
+                .replace("{{recipe_count}}", "${recipes.len()}")
+                .replace("{{recipes}}", recipe_table(recipes))
+        } else {
+            let source = read("site/content/${p.slug}.md")?
+            index.push("- [${p.title}](${p.slug}.html): ${p.description}\n")
+            full.push(source)
+            full.push("\n")
+            render(source)
+        }
+        let html = fill(template, p, nav(all, p.slug), content, pager(all, i))
+        std.sys.write_text("docs/${p.slug}.html", html)?
+    }
+    for asset in ["style.css", "site.js", "favicon.svg", "logo.svg"] {
+        std.sys.write_text("docs/${asset}", read("site/theme/${asset}")?)?
+    }
+    index.push("- [Install, for AI agents](https://github.com/leopardslab/dunner/blob/master/INSTALL_FOR_AGENTS.md): Steps to install Dunner and set it up in a project.\n")
+    std.sys.write_text("docs/llms.txt", index)?
+    std.sys.write_text("docs/llms-full.txt", full)?
+    std.sys.write_text("docs/.nojekyll", "")?
+    all.len()
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let count = build()?
+            std.sys.Stdio.eprintln("sitegen: wrote ${count} pages to docs/")
+            0
+        } catch {
+            std.sys.IoError { path, .. } => {
+                std.sys.Stdio.eprintln("sitegen: could not read or write '${path}'")
+                1
+            },
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("sitegen: a source file is not valid UTF-8")
+                1
+            },
+        }
+    }
+}

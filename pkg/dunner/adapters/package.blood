@@ -1,0 +1,9 @@
+Package {
+    name: "dunner.adapters"
+    version: "3.0.0"
+    deps: [
+        Dep { name: "dunner", source: .Path { path: ".." } },
+        Dep { name: "dunner.app", source: .Path { path: "../app" } },
+        Dep { name: "yaml", source: .Blood },
+    ]
+}

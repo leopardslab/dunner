@@ -1,0 +1,142 @@
+namespace dunner
+
+priv fn step(image: str) -> ContainerStep {
+    let s = ContainerStep.new(image)
+    s.commands.push(["true"])
+    s
+}
+
+priv fn task(name: str, move steps: Vec<Step>) -> Task {
+    Task { name: name.clone(), description: "", envs: [], mounts: [], steps }
+}
+
+priv fn file(move tasks: Vec<Task>) -> TaskFile {
+    TaskFile { envs: [], mounts: [], tasks }
+}
+
+priv fn follow(target: str) -> Step {
+    .Follow(FollowStep { task: target.clone(), args: [], envs: [], mounts: [] })
+}
+
+priv fn host() -> Host {
+    let vars: Map<str, str> = Map.new()
+    vars.insert("KEY", "s3cret")
+    Host { vars, home: "/home/a", project_dir: "/work/app", default_user: "1000:1000" }
+}
+
+priv fn env(entry: str) -> EnvVar {
+    parse_env(entry) ?? EnvVar { key: "", value: "" }
+}
+
+priv fn value(planned: PlannedStep, key: str) -> str {
+    for e in planned.envs {
+        if e.key == key { return e.value.clone() }
+    }
+    ""
+}
+
+test "the closest scope wins for variables" {
+    let inner = step("alpine")
+    inner.envs.push(env("A=step"))
+    let t = task("t", [.Container(inner)])
+    t.envs = [env("A=task"), env("B=task")]
+    let f = file([t])
+    f.envs = [env("B=file"), env("C=file")]
+    let planned = plan(f, "t", [], host())?
+    assert value(planned.steps[0], "A") == "step"
+    assert value(planned.steps[0], "B") == "task"
+    assert value(planned.steps[0], "C") == "file"
+}
+
+test "a follow step overrides the task it calls" {
+    let call = Step.Follow(FollowStep {
+        task: "inner",
+        args: ["$1"],
+        envs: [env("WHO=caller")],
+        mounts: [],
+    })
+    let echo = ContainerStep.new("alpine")
+    echo.commands.push(["echo", "$1"])
+    let inner = task("inner", [.Container(echo)])
+    inner.envs = [env("WHO=inner")]
+    let f = file([task("outer", [call]), inner])
+    let planned = plan(f, "outer", ["hello"], host())?
+    assert value(planned.steps[0], "WHO") == "caller"
+    assert planned.steps[0].commands[0][1] == "hello"
+}
+
+test "values from the host are marked secret" {
+    let s = step("alpine")
+    s.envs.push(env("TOKEN=`$$KEY`"))
+    s.envs.push(env("PLAIN=x"))
+    let planned = plan(file([task("t", [.Container(s)])]), "t", [], host())?
+    assert planned.steps[0].envs[0].secret
+    assert planned.steps[0].envs[0].value == "s3cret"
+    assert !planned.steps[0].envs[1].secret
+}
+
+test "mount sources become absolute and targets are unique" {
+    let s = step("alpine")
+    s.mounts = ["~/a:/a", "./b:/b", "/c:/c:w"]
+    let f = file([task("t", [.Container(s)])])
+    f.mounts = ["/other:/a"]
+    let mounts = plan(f, "t", [], host())?.steps[0].mounts.clone()
+    assert mounts.len() == 3
+    assert mounts[0].source == "/home/a/a"
+    assert mounts[1].source == "/work/app/b"
+    assert mounts[2].writable
+}
+
+test "working folder is inside the project unless absolute" {
+    let a = step("alpine")
+    a.dir = "web"
+    let b = step("alpine")
+    b.dir = "/srv"
+    let planned = plan(file([task("t", [.Container(a), .Container(b)])]), "t", [], host())?
+    assert planned.steps[0].workdir == "/dunner/web"
+    assert planned.steps[1].workdir == "/srv"
+    assert planned.steps[1].number == 2
+    assert planned.steps[0].user == "1000:1000"
+}
+
+test "planning fails clearly" {
+    let f = file([task("t", [follow("t")])])
+    assert (try plan(f, "nope", [], host())).is_err()
+    assert (try plan(f, "t", [], host())).is_err()
+    let s = ContainerStep.new("alpine")
+    s.commands.push(["echo", "$1"])
+    assert (try plan(file([task("a", [.Container(s)])]), "a", [], host())).is_err()
+}
+
+test "validation finds loops, missing targets and empty steps" {
+    let bad = ContainerStep.new("")
+    let f = file([
+        task("a", [follow("b")]),
+        task("b", [follow("a")]),
+        task("c", [follow("ghost")]),
+        task("d", [.Container(bad)]),
+        task("d", []),
+    ])
+    let text = ""
+    for p in validate(f) { text.push("${p.at}|${p.message}\n") }
+    assert text.contains("task 'a'|follows itself")
+    assert text.contains("no task with that name")
+    assert text.contains("needs an 'image'")
+    assert text.contains("needs 'command'")
+    assert text.contains("defined twice")
+    assert text.contains("at least one step")
+}
+
+test "a good file has no problems" {
+    assert validate(file([task("a", [.Container(step("alpine"))])])).len() == 0
+}
+
+test "task arguments are never pasted into a script" {
+    let s = ContainerStep.new("alpine")
+    s.script = "echo $$1"
+    let planned = plan(file([task("t", [.Container(s)])]), "t", ["; rm -rf /"], host())?
+    let command = planned.steps[0].commands[0].clone()
+    assert command.len() == 5
+    assert command[2] == "echo $$1"
+    assert command[4] == "; rm -rf /"
+}

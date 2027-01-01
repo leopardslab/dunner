@@ -1,0 +1,78 @@
+namespace dunner
+
+priv fn sample() -> Recipe {
+    let .Some(r) = find_recipe("shellcheck") else { return catalog()[0].clone() }
+    r
+}
+
+test "a new file gets a tasks section" {
+    let text = add_task("", sample())?
+    assert text.contains("tasks:\n  shellcheck:\n")
+    assert text.contains("network: false")
+}
+
+test "comments, layout and later sections stay" {
+    let before = "# mine\ntasks:\n    build:\n        steps: []\n\n# about envs\nenvs:\n  - A=1\n"
+    let after = add_task(before, sample())?
+    assert after.starts_with("# mine\ntasks:\n    build:\n        steps: []\n    shellcheck:\n")
+    assert after.ends_with("\n\n# about envs\nenvs:\n  - A=1\n")
+}
+
+test "a missing tasks section is appended" {
+    assert add_task("envs:\n  - A=1\n", sample())?.contains("  - A=1\ntasks:\n  shellcheck:")
+}
+
+test "an existing name is refused" {
+    let once = add_task("", sample())?
+    assert (try add_task(once, sample())).is_err()
+    assert (try add_task("tasks: {a: 1}\n", sample())).is_err()
+}
+
+test "quoting keeps quotes and backslashes" {
+    assert quote("say \"hi\"\\n") == r#""say \"hi\"\\n""#
+}
+
+test "every recipe is pinned, unique and valid" {
+    let names: Set<str> = Set.new()
+    for r in catalog() {
+        assert names.insert(r.name.clone())
+        assert !r.description.is_empty()
+        if r.follows.len() > 0 {
+            for other in r.follows { assert find_recipe(other).is_some() }
+        } else {
+            assert r.image.contains(":") && !r.image.ends_with(":latest")
+            assert r.command.len() > 0
+        }
+    }
+}
+
+test "a server recipe writes its settings, and a bundle only follows" {
+    let .Some(db) = find_recipe("postgres") else { assert false; return }
+    let block = task_block(db, "  ")
+    assert block.contains("envs: [\"POSTGRES_PASSWORD=postgres\"]")
+    assert block.contains("user: \"root\"")
+    let .Some(check) = find_recipe("ship-check") else { assert false; return }
+    let follows = task_block(check, "  ")
+    assert follows.contains("- follow: \"semgrep\"")
+    assert !follows.contains("image:")
+}
+
+test "comment lines inside a script stay in the script" {
+    let before = "tasks:\n  a:\n    steps:\n    - image: x\n      run: |\n        echo one\n        # explain\n"
+    let after = add_task(before, sample())?
+    assert after.starts_with(before)
+}
+
+test "document end markers and CRLF are respected" {
+    let after = add_task("tasks:\r\n  a: {}\r\n...\r\n", sample())?
+    assert after.ends_with("\r\n...\r\n")
+    assert after.find("shellcheck:")? < after.find("...")?
+}
+
+test "unsafe names are refused and control bytes escaped" {
+    for name in ["a b", "#x", "*x", "[x]", "-a", "a\nb", ""] {
+        assert !is_safe_name(name)
+    }
+    assert is_safe_name("go-test.v1_2")
+    assert quote("\x1b") == r#""\x1b""#
+}

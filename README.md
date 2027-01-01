@@ -1,75 +1,97 @@
-# Dunner [![Release](https://img.shields.io/github/release/leopardslab/dunner.svg)](https://img.shields.io/github/release/leopardslab/dunner.svg)
+# Dunner
 
-[![Codacy Badge](https://api.codacy.com/project/badge/Grade/b2275e331d2745dc9527d45efbbf2da2)](https://app.codacy.com/app/Leopardslab/dunner?utm_source=github.com&utm_medium=referral&utm_content=leopardslab/dunner&utm_campaign=Badge_Grade_Dashboard)
-[![Codecov branch](https://img.shields.io/codecov/c/github/leopardslab/dunner/master.svg)](https://codecov.io/gh/leopardslab/dunner)
-[![Build Status](https://travis-ci.org/leopardslab/Dunner.svg?branch=master)](https://travis-ci.org/leopardslab/Dunner)
-[![GoDoc](https://godoc.org/github.com/leopardslab/dunner?status.svg)](https://godoc.org/github.com/leopardslab/dunner)
-[![GoReport](https://goreportcard.com/badge/github.com/leopardslab/dunner)](https://goreportcard.com/report/github.com/leopardslab/dunner)
-[![Join the chat at https://gitter.im/LeaopardLabs/Dunner](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/LeaopardLabs/Dunner)
+**Run any tool without installing it.**
 
-> The Docker Task Runner
+Dunner runs your project's tools inside containers. You add a task once. After that, you, your team and your AI agent run it the same way. The only things on your computer are Docker and Dunner.
 
-Dunner is a task runner tool based on Docker, simple and flexible. You can define tasks and configure the environment in your `.dunner.yaml` file and then run as `dunner do <taskname>`.
-
-Example `.dunner.yaml`:
-
-```yaml
-envs:
-  - AWS_ACCESS_KEY_ID=`$AWS_KEY`
-  - AWS_SECRET_ACCESS_KEY=`$AWS_SECRET`
-  - AWS_DEFAULT_REGION=us-east1
-tasks:
-  deploy:
-    steps:
-      - image: 'emeraldsquad/sonar-scanner'
-        commands:
-          - ['sonar', 'scan']
-      - image: 'golang'
-        commands:
-          - ['go', 'install']
-      - image: 'mesosphere/aws-cli'
-        commands:
-          - ['aws', 'elasticbeanstalk update-application --application-name myapp']
-      - follow: 'status' #This refers to another task and can pass args too
-        args: 'prod'
-  status:
-    steps:
-      - image: 'mesosphere/aws-cli'
-        commands:
-          # This uses args passed to the task, `$1` means first arg
-          - ['aws', 'elasticbeanstalk describe-events --environment-name $1']
+```sh
+dunner add ffmpeg                        # add a ready-made task
+dunner do ffmpeg -i in.mp4 out.gif       # run it. No ffmpeg install.
 ```
 
-Running `dunner do deploy` from command-line executes `deploy` task inside a Docker container. It creates a Docker container using specified image, executes given commands and shows results, all with just simple configuration!
+## Let your AI agent set it up
 
+Open your project, and paste this into your agent:
 
-## Features
+```text
+Install Dunner and use it in this project. Follow
+https://github.com/leopardslab/dunner/blob/master/INSTALL_FOR_AGENTS.md
+```
 
-* [Easy Configuration](https://github.com/leopardslab/dunner/wiki/User-Guide#how-to-write-a-dunner-file) to run tasks inside container
-* [Multiple commands](https://github.com/leopardslab/dunner/wiki/User-Guide#multiple-commands)
-* [Mount external directories](https://github.com/leopardslab/dunner/wiki/User-Guide#mounting-external-directories)
-* [Environment Variables](https://github.com/leopardslab/dunner/wiki/User-Guide#exporting-environment-variables)
-* [Pass arguments through CLI](https://github.com/leopardslab/dunner/wiki/User-Guide#passing-arguments-through-cli)
-* [Add dependent task](https://github.com/leopardslab/dunner/wiki/User-Guide#use-a-task-as-a-step-for-another-task)
-* [Asynchronous mode](https://github.com/leopardslab/dunner/wiki/User-Guide#asynchronous-mode)
-* [Dry Run](https://github.com/leopardslab/dunner/wiki/User-Guide#dry-run)
+## Read the docs
 
-and [more](https://github.com/leopardslab/dunner/wiki/User-Guide)...
+**[leopardslab.github.io/dunner](https://leopardslab.github.io/dunner/)**
 
-# Getting Started
+| You are | Start here |
+| --- | --- |
+| New to Dunner | [Getting started](https://leopardslab.github.io/dunner/getting-started.html) |
+| A vibe coder | [For vibe coders](https://leopardslab.github.io/dunner/vibe-coders.html) |
+| An AI coding agent, or using one | [For AI agents](https://leopardslab.github.io/dunner/agents.html) |
+| Writing your own tasks | [Task file](https://leopardslab.github.io/dunner/task-file.html) |
+| Worried about safety | [Security](https://leopardslab.github.io/dunner/security.html) |
+| A developer of Dunner | [Developer guide](https://leopardslab.github.io/dunner/dev/index.html) |
+| Coming from 2.x | [Moving from 2.x](https://leopardslab.github.io/dunner/migrating.html) |
 
-Read more about [Why Dunner](https://github.com/leopardslab/dunner/wiki/Introduction-to-Dunner) and refer our guides for [installation](https://github.com/leopardslab/Dunner/wiki/Installation-Guide) and [usage](https://github.com/leopardslab/dunner/wiki/User-Guide).
+If the website is not up yet, the same pages are in [site/content](site/content).
 
-| [**User Documentation**](https://github.com/leopardslab/dunner/wiki/User-Guide)     | [**Installation Guide**](https://github.com/leopardslab/dunner/wiki/Installation-Guide)     | [**Dunner Examples**](https://github.com/leopardslab/dunner-cookbook)           | [**Contributing**](https://github.com/leopardslab/dunner/wiki/Developer-Guide)           | [**Dunner GoCD Plugin**](https://github.com/leopardslab/dunner-gocd-plugin#dunner-gocd-plugin)           | 
-|:-------------------------------------:|:-------------------------------:|:-----------------------------------:|:---------------------------------------------:| :--------------------------------------:|
-| Learn more about using Dunner | Getting started with Dunner | Dunner Cookbook Recipes | How can you contribute to Dunner? | Have a look at Dunner [GoCD](https://www.gocd.org/) Plugin |
+## Install
 
+You need Docker (or Podman), on macOS, Linux or Windows with WSL 2.
 
-## Development Plan
+Version 3.0 has no published release yet. Build it from source (on Linux you also need `git`, `clang` 16+ and `lld`; see [Getting started](site/content/getting-started.md)):
 
-Have a look at [Dunner Milestones](https://github.com/leopardslab/dunner/milestones) for our future plans.
+```sh
+curl -fsSL https://blood-lang.org/install.sh | sh
+export PATH="$HOME/.blood/bin:$PATH"
+git clone https://github.com/leopardslab/dunner.git && cd dunner
+BLOOD_TOOLCHAIN_AUTO=1 blood build dunnercli.main --release -o dunner
+mkdir -p ~/.local/bin && mv dunner ~/.local/bin/
+```
 
+## Use it
 
-## Contributing
+```sh
+dunner doctor                  # is Docker ready?
+dunner recipes                 # what can I add?
+dunner add python              # add a task
+dunner do python main.py       # run it
+dunner do python main.py --dry-run   # see the exact command, run nothing
+```
 
-We'd love your help to fix bugs and add features. The maintainers actively manage the issues list, and try to highlight issues suitable for newcomers. The project follows the typical GitHub pull request model. Before starting any work, please either comment on an existing issue, or file a new one. Refer our [Developer Guide](https://github.com/leopardslab/dunner/wiki/Developer-Guide) for more.
+Your tasks live in `.dunner.yaml`. Commit it, and everyone gets the same tools.
+
+```yaml
+tasks:
+  test:
+    steps:
+      - image: node:24-alpine
+        commands:
+          - ["npm", "ci"]
+          - ["npm", "test"]
+```
+
+## For AI agents
+
+Add Dunner's instructions to your project, so your agent uses tasks instead of installing tools:
+
+```sh
+dunner guide >> AGENTS.md
+```
+
+Or install the Dunner skill. In Claude Code:
+
+```text
+/plugin marketplace add leopardslab/dunner
+/plugin install dunner@dunner
+```
+
+For other agents: `npx skills add leopardslab/dunner`.
+
+## Good to know
+
+- A task file is code. Read it, or use `--dry-run`, before you run one from someone else.
+- Dunner 3.0 is new. It is written in [Blood](https://blood-lang.org/), which is still early pre-alpha.
+
+## Contribute
+
+See the [developer guide](https://leopardslab.github.io/dunner/dev/index.html) and open issues. MIT license.

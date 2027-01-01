@@ -1,0 +1,70 @@
+namespace dunner
+
+test "env entries split at the first equals sign" {
+    let .Some(env) = parse_env("URL=postgres://u?a=b") else {
+        std.test.fail_msg("no env")
+        return
+    }
+    assert env.key == "URL"
+    assert env.value == "postgres://u?a=b"
+    assert parse_env("NOVALUE").is_none()
+    assert parse_env("=x").is_none()
+}
+
+test "mounts default to read-only" {
+    let .Some(mount) = parse_mount("./data:/data") else {
+        std.test.fail_msg("no mount")
+        return
+    }
+    assert !mount.writable
+    let .Some(rw) = parse_mount("./data:/data:w") else {
+        std.test.fail_msg("no mount")
+        return
+    }
+    assert rw.writable
+    assert parse_mount("./data").is_none()
+    assert parse_mount("./data:relative").is_none()
+    assert parse_mount("./data:/data:x").is_none()
+}
+
+test "ports accept three forms" {
+    assert is_port("3000")
+    assert is_port("8080:3000")
+    assert is_port("0.0.0.0:8080:3000")
+    assert !is_port("0")
+    assert !is_port("70000")
+    assert !is_port("web")
+}
+
+test "host references are replaced" {
+    let vars: Map<str, str> = Map.new()
+    vars.insert("HOME", "/home/a")
+    assert expand("`$$HOME`/x", vars)? == "/home/a/x"
+    assert expand("$$HOME stays", vars)? == "$$HOME stays"
+    assert expand("open `$$HOME", vars)? == "open `$$HOME"
+}
+
+test "a missing or empty variable is an error" {
+    let vars: Map<str, str> = Map.new()
+    vars.insert("EMPTY", "")
+    assert (try expand("`$$NOPE`", vars)).is_err()
+    assert (try expand("`$$EMPTY`", vars)).is_err()
+}
+
+test "arguments fill numbered places" {
+    let args = ["a", "b"]
+    assert substitute("$2-$1", args)? == "b-a"
+    assert substitute("cost: $0 $$x $", args)? == "cost: $0 $$x $"
+    assert (try substitute("$3", args)).is_err()
+}
+
+test "an argument is never read again as a placeholder" {
+    assert substitute("$1", ["$2", "secret"])? == "$2"
+}
+
+test "dollar-at becomes one word per argument" {
+    let words = substitute_command(["echo", "$@"], ["a b", "c"])?
+    assert words.len() == 3
+    assert words[1] == "a b"
+    assert substitute_command(["echo", "$@"], [])?.len() == 1
+}

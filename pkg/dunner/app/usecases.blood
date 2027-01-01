@@ -1,0 +1,170 @@
+namespace dunner.app
+
+// Use cases: one function per thing a person can ask Dunner to do.
+
+/// The default task file name.
+pub const TASK_FILE: str = ".dunner.yaml"
+
+/// Finds `name` in `start` or the closest parent folder that has it.
+pub fn find_task_file(start: str, name: str) -> str needs { Files } fails { Failure } {
+    if name != TASK_FILE {
+        if !Files.exists(name) { fail Failure { message: "there is no file at '${name}'" } }
+        return name.clone()
+    }
+    let dir = start.clone()
+    while true {
+        let candidate = std.path.join(dir, name)
+        if Files.exists(candidate) { return candidate }
+        let parent = std.path.parent(dir) ?? ""
+        if parent.is_empty() || parent == dir { break }
+        dir = parent
+    }
+    fail Failure {
+        message: "no ${TASK_FILE} here or in any parent folder. Create one with 'dunner init'.",
+    }
+}
+
+/// Reads a task file and returns it with every problem found in it.
+pub fn load(path: str) -> Parsed needs { Files, Format } fails { Failure } {
+    let text = Files.read(path)?
+    let parsed = Format.parse(text)?
+    for problem in dunner.validate(parsed.file) { parsed.problems.push(problem.clone()) }
+    parsed
+}
+
+/// Problems that depend on the computer: folders that should be mounted but do
+/// not exist. Docker would silently create them as empty folders owned by root.
+pub fn missing_folders(plan: dunner.Plan) -> Vec<str> needs { Files } {
+    let missing: Vec<str> = []
+    for step in plan.steps {
+        for mount in step.mounts {
+            if !Files.exists(mount.source) && !missing.contains(mount.source) {
+                missing.push(mount.source.clone())
+            }
+        }
+    }
+    missing
+}
+
+/// Refuses to share a whole disk or home folder with a container.
+pub fn check_project_dir(host: dunner.Host) fails { Failure } {
+    if host.project_dir == "/" || host.project_dir == host.home || host.home.starts_with("${host.project_dir}/") {
+        fail Failure {
+            message: "refusing to share '${host.project_dir}' with a container. Run Dunner inside a project folder, or pass one with -C.",
+        }
+    }
+}
+
+/// Runs the steps one after another and stops at the first failure. Returns the
+/// exit code of the run.
+pub fn run(plan: dunner.Plan, project_dir: str, options: RunOptions) -> u8
+    needs { Engine, Progress }
+    fails { Failure }
+{
+    let total = plan.steps.len()
+    for i in 0..total {
+        Progress.starting(plan.steps[i], i + 1, total)
+        let result = Engine.run(plan.steps[i], project_dir, options)?
+        Progress.finished(plan.steps[i], result)
+        if result.code != 0 { return result.code }
+    }
+    0
+}
+
+/// Runs every step at the same time. Each step's output is shown when the step
+/// ends, so lines from different steps do not mix.
+pub fn run_parallel(plan: dunner.Plan, project_dir: str, options: RunOptions) -> u8
+    needs { Engine, Progress, std.tasks.Tasks }
+    fails { Failure }
+{
+    let total = plan.steps.len()
+    for i in 0..total { Progress.starting(plan.steps[i], i + 1, total) }
+    let results = std.tasks.par_map(plan.steps) { step => try Engine.run(step, project_dir, options) }
+    let code: u8 = 0
+    for i in 0..total {
+        match results[i] {
+            .Ok(result) => {
+                Progress.finished(plan.steps[i], result)
+                if code == 0 { code = result.code }
+            },
+            .Err(failure) => fail Failure { message: failure.message.clone() },
+        }
+    }
+    code
+}
+
+/// Writes a starter task file. Never replaces an existing one.
+pub fn init(path: str, recipe: str) needs { Files, Format } fails { Failure } {
+    if Files.exists(path) {
+        fail Failure { message: "'${path}' already exists. Add to it with 'dunner add <recipe>'." }
+    }
+    let _ = add(path, recipe, "")?
+}
+
+/// Adds a catalog recipe to the task file, creating the file when needed.
+/// A recipe that runs other recipes also adds the ones the file does not have.
+/// Returns the recipe that was added.
+pub fn add(path: str, name: str, as_name: str) -> dunner.Recipe needs { Files, Format } fails { Failure } {
+    let .Some(recipe) = dunner.find_recipe(name) else {
+        fail Failure { message: "there is no recipe named '${name}'. Run 'dunner recipes' to see them." }
+    }
+    if !as_name.is_empty() { recipe.name = as_name.clone() }
+    let text = read_or_empty(path)?
+    for other in recipe.follows {
+        if has_task(Format.parse(text)?, other) { continue }
+        let .Some(needed) = dunner.find_recipe(other) else {
+            fail Failure { message: "there is no recipe named '${other}'" }
+        }
+        text = with_task(path, text, needed)?
+    }
+    // One write, so a failure changes nothing.
+    Files.write(path, with_task(path, text, recipe)?)?
+    recipe
+}
+
+/// Adds any task to the task file, keeping comments and layout.
+pub fn insert(path: str, recipe: dunner.Recipe) needs { Files, Format } fails { Failure } {
+    Files.write(path, with_task(path, read_or_empty(path)?, recipe)?)?
+}
+
+priv fn read_or_empty(path: str) -> str needs { Files } fails { Failure } {
+    if Files.exists(path) { Files.read(path)? } else { "" }
+}
+
+priv fn has_task(parsed: Parsed, name: str) -> bool {
+    for task in parsed.file.tasks {
+        if task.name == name { return true }
+    }
+    false
+}
+
+/// The text with one task added. The result is parsed before it is returned:
+/// the old tasks must be unchanged and exactly the new one added.
+priv fn with_task(path: str, text: str, recipe: dunner.Recipe) -> str needs { Format } fails { Failure } {
+    let edited = try { dunner.add_task(text, recipe)? } catch {
+        dunner.AuthoringError { message } => fail Failure { message: message.clone() },
+    }
+    let before = Format.parse(text)?
+    let after = try { Format.parse(edited)? } catch {
+        Failure { .. } => fail unsafe_edit(path),
+    }
+    if !only_added(before, after, recipe.name) { fail unsafe_edit(path) }
+    edited
+}
+
+priv fn unsafe_edit(path: str) -> Failure {
+    Failure {
+        message: "cannot add to '${path}' without risking your other content, so nothing was changed. Add the task by hand.",
+    }
+}
+
+priv fn only_added(before: Parsed, after: Parsed, name: str) -> bool {
+    if after.file.tasks.len() != before.file.tasks.len() + 1 { return false }
+    if after.problems.len() > before.problems.len() { return false }
+    for i in 0..before.file.tasks.len() {
+        if before.file.tasks[i] != after.file.tasks[i] { return false }
+    }
+    after.file.tasks[before.file.tasks.len()].name == name
+        && before.file.envs == after.file.envs
+        && before.file.mounts == after.file.mounts
+}

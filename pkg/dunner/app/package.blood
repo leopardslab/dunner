@@ -1,0 +1,5 @@
+Package {
+    name: "dunner.app"
+    version: "3.0.0"
+    deps: [Dep { name: "dunner", source: .Path { path: ".." } }]
+}

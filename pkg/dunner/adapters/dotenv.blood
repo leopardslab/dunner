@@ -1,0 +1,33 @@
+namespace dunner.adapters
+
+/// Reads `.env` text: `KEY=VALUE` lines, `#` comments, optional `export`, and
+/// optional quotes around the value.
+pub fn parse_dotenv(text: str) -> Vec<dunner.EnvVar> {
+    let out: Vec<dunner.EnvVar> = []
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        if line.starts_with("export ") { line = line[7..line.len()].trim() }
+        let .Some(env) = dunner.parse_env(line) else { continue }
+        let value = env.value.trim()
+        let quote: str = if value.starts_with("\"") { "\"" } else if value.starts_with("'") { "'" } else { "" }
+        if quote.is_empty() {
+            let comment = value.find(" #") ?? value.len()
+            value = value[0..comment].trim()
+        } else if quote == "'" {
+            let close = value.find_from(quote, 1) ?? value.len()
+            value = value[1..close].clone()
+        } else {
+            // In double quotes, \" and \\ are escapes.
+            let close: u64 = 1
+            while close < value.len() && value.byte(close) != '"' {
+                close += if value.byte(close) == '\\' { 2 } else { 1 }
+            }
+            let end = if close > value.len() { value.len() } else { close }
+            let inner = value[1..end].clone()
+            value = inner.replace("\\\"", "\"").replace("\\\\", "\\")
+        }
+        out.push(dunner.EnvVar { key: env.key.trim(), value })
+    }
+    out
+}

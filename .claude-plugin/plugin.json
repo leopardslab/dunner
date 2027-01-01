@@ -1,0 +1,7 @@
+{
+  "name": "dunner",
+  "description": "Run tools in containers with Dunner instead of installing them.",
+  "version": "3.0.0",
+  "repository": "https://github.com/leopardslab/dunner",
+  "license": "MIT"
+}

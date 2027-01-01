@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Troubleshooting</title>
+<meta name="description" content="Common problems and their fixes.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="index.html"><img src="logo.svg" alt="" width="28" height="28"> Dunner</a>
+  <nav class="top-nav" aria-label="Main">
+    <a href="getting-started.html">Get started</a>
+    <a href="recipes.html">Recipes</a>
+    <a href="agents.html">For agents</a>
+    <a href="https://github.com/leopardslab/dunner">GitHub</a>
+  </nav>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+</header>
+<div class="layout">
+  <nav class="side-nav" id="site-nav" aria-label="Documentation">
+<p class="nav-group">Start</p>
+<ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="recipes.html">Recipes</a></li>
+<li><a href="vibe-coders.html">For vibe coders</a></li>
+<li><a href="agents.html">For AI agents</a></li>
+</ul>
+<p class="nav-group">Reference</p>
+<ul>
+<li><a href="task-file.html">Task file</a></li>
+<li><a href="cli.html">Commands</a></li>
+<li><a href="security.html">Security</a></li>
+<li><a href="troubleshooting.html" aria-current="page">Troubleshooting</a></li>
+<li><a href="migrating.html">Moving from 2.x</a></li>
+</ul>
+<p class="nav-group">Developers</p>
+<ul>
+<li><a href="dev/index.html">Developer guide</a></li>
+<li><a href="dev/architecture.html">Architecture</a></li>
+<li><a href="dev/sdk.html">SDK</a></li>
+<li><a href="dev/decisions.html">Decisions</a></li>
+</ul>
+  </nav>
+  <main id="main" tabindex="-1">
+    <article class="content">
+<h1>Troubleshooting</h1>
+<p>Start with:</p>
+<pre><code class="language-sh">dunner doctor
+</code></pre>
+<h2 id="docker-is-installed-but-not-running">'docker' is installed but not running</h2>
+<p>Start Docker Desktop, OrbStack, or the Docker service. On Linux you may need to add your user to the <code>docker</code> group.</p>
+<h2 id="permission-denied-inside-the-container">Permission denied inside the container</h2>
+<p>The task runs as your user. Some tools need root, for example <code>apk add</code> or <code>apt-get</code>. Add <code>user: root</code> to the step. Files it creates in your project may then belong to root.</p>
+<h2 id="exec-not-found">exec: not found</h2>
+<p>The program is not in the image, or not on its <code>PATH</code>. Check the image documentation. You can also write the full path.</p>
+<h2 id="the-task-cannot-reach-the-internet">The task cannot reach the internet</h2>
+<p>The step has <code>network: false</code>. Remove that line if the tool needs the network.</p>
+<h2 id="i-cannot-open-my-dev-server">I cannot open my dev server</h2>
+<p>Publish the port, and make the server listen on <code>0.0.0.0</code> inside the container:</p>
+<pre><code class="language-yaml">- image: node:24-alpine
+  command: [&quot;npm&quot;, &quot;run&quot;, &quot;dev&quot;, &quot;--&quot;, &quot;--host&quot;, &quot;0.0.0.0&quot;]
+  ports: [&quot;3000&quot;]
+</code></pre>
+<h2 id="my-files-disappeared-after-the-task">My files disappeared after the task</h2>
+<p>Only files in the project folder (<code>/dunner</code>) are kept. Everything else is removed with the container.</p>
+<h2 id="every-run-downloads-packages-again">Every run downloads packages again</h2>
+<p>Keep the cache in your project, or mount a cache folder that already exists:</p>
+<pre><code class="language-yaml">mounts:
+  - ~/.cache/pip:/tmp/.cache/pip:w
+</code></pre>
+<h2 id="unknown-flag">unknown flag</h2>
+<p>Flags for your tool go after the task name: <code>dunner do mytask --my-flag</code>.</p>
+
+
+    </article>
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="security.html">Security</a><a class="next" href="migrating.html">Moving from 2.x</a></nav>
+  </main>
+</div>
+<footer class="site-footer">
+  <p>Dunner is open source. <a href="https://github.com/leopardslab/dunner">Code on GitHub</a>. <a href="dev/index.html">Developer docs</a>.</p>
+</footer>
+</body>
+</html>

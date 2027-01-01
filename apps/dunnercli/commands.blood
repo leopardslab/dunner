@@ -1,0 +1,392 @@
+namespace dunnercli
+
+// One function per command. They reach the outside world only through ports, so
+// tests can run every command without Docker or a disk.
+
+/// What the program knows about the computer it runs on.
+pub struct Machine {
+    pub host: dunner.Host
+    /// The folder Dunner was started in.
+    pub cwd: str
+    /// The container program: docker, podman, ...
+    pub engine: str
+}
+
+pub fn say(line: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("${line}\n")? } catch { _ => return }
+}
+
+pub fn complain(line: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("dunner: ${line}")
+}
+
+@derive(std.Json)
+struct TaskInfo {
+    name: str
+    description: str
+    steps: u64
+}
+
+@derive(std.Json)
+struct TaskList {
+    file: str
+    tasks: Vec<TaskInfo>
+}
+
+@derive(std.Json)
+struct RecipeInfo {
+    name: str
+    description: str
+    image: str
+    command: Vec<str>
+    follows: Vec<str>,
+}
+
+@derive(std.Json)
+struct ProblemInfo {
+    at: str
+    message: str
+}
+
+@derive(std.Json)
+struct Report {
+    ok: bool
+    file: str
+    problems: Vec<ProblemInfo>
+}
+
+@derive(std.Json)
+struct StepInfo {
+    task: str
+    image: str
+    commands: Vec<str>
+}
+
+@derive(std.Json)
+struct PlanInfo {
+    steps: Vec<StepInfo>
+}
+
+priv fn in_cwd(path: str, machine: Machine) -> str {
+    if path.starts_with("/") { path.clone() } else { std.path.join(machine.cwd, path.clone()) }
+}
+
+priv fn find(o: Options, machine: Machine) -> str
+    needs { dunner.app.Files }
+    fails { dunner.app.Failure }
+{
+    if o.task_file == dunner.app.TASK_FILE {
+        dunner.app.find_task_file(machine.cwd, o.task_file)?
+    } else {
+        dunner.app.find_task_file(machine.cwd, in_cwd(o.task_file, machine))?
+    }
+}
+
+/// Where `add` and `init` write: an existing task file, or a new one here.
+priv fn target_file(o: Options, machine: Machine) -> str needs { dunner.app.Files } {
+    if o.task_file == dunner.app.TASK_FILE {
+        dunner.app.find_task_file(machine.cwd, o.task_file) ?? in_cwd(o.task_file, machine)
+    } else {
+        in_cwd(o.task_file, machine)
+    }
+}
+
+priv fn print_problems(problems: [dunner.Problem]) needs { std.sys.Stdio } {
+    for p in problems { std.sys.Stdio.eprintln("  ${p.at}: ${p.message}") }
+}
+
+priv fn tasks(o: Options, machine: Machine) -> u8
+    needs { dunner.app.Files, dunner.app.Format, std.sys.Stdio }
+    fails { dunner.app.Failure }
+{
+    let path = find(o, machine)?
+    let loaded = dunner.app.load(path)?
+    if o.json {
+        say(std.json.encode(TaskList {
+            file: path,
+            tasks: [
+                TaskInfo { name: t.name.clone(), description: t.description.clone(), steps: t.steps.len() }
+                for t in loaded.file.tasks
+            ],
+        }))
+        return 0
+    }
+    if loaded.file.tasks.len() == 0 {
+        say("No tasks yet. Add one with 'dunner add <recipe>'.")
+        return 0
+    }
+    say("Tasks in ${path}:")
+    for t in loaded.file.tasks {
+        if t.description.is_empty() {
+            say("  ${t.name}")
+        } else {
+            say("  ${t.name}  -  ${t.description}")
+        }
+    }
+    say("\nRun one with: dunner do <task>")
+    0
+}
+
+priv fn validate(o: Options, machine: Machine) -> u8
+    needs { dunner.app.Files, dunner.app.Format, std.sys.Stdio }
+    fails { dunner.app.Failure }
+{
+    let path = find(o, machine)?
+    let loaded = dunner.app.load(path)?
+    let ok = loaded.problems.len() == 0
+    if o.json {
+        say(std.json.encode(Report {
+            ok,
+            file: path,
+            problems: [ProblemInfo { at: p.at.clone(), message: p.message.clone() } for p in loaded.problems],
+        }))
+    } else if ok {
+        say("${path} is valid.")
+    } else {
+        std.sys.Stdio.eprintln("${path} has ${loaded.problems.len()} problem(s):")
+        print_problems(loaded.problems)
+    }
+    if ok { 0 } else { 1 }
+}
+
+priv fn run_task(o: Options, machine: Machine) -> u8
+    needs {
+        dunner.app.Files, dunner.app.Format, dunner.app.Engine, dunner.app.Progress,
+        std.sys.Stdio, std.tasks.Tasks,
+    }
+    fails { dunner.app.Failure, UsageError }
+{
+    if o.words.len() == 0 {
+        fail UsageError { message: "name a task: 'dunner do <task>'. See 'dunner tasks'." }
+    }
+    let path = find(o, machine)?
+    let loaded = dunner.app.load(path)?
+    if loaded.problems.len() > 0 {
+        std.sys.Stdio.eprintln("${path} has problems, so nothing was run:")
+        print_problems(loaded.problems)
+        return 1
+    }
+    let args = o.words.view_of()[1..o.words.len()]
+    let planned = try { dunner.plan(loaded.file, o.words[0], args, machine.host)? } catch {
+        e => fail dunner.app.Failure { message: e.message() },
+    }
+    dunner.app.check_project_dir(machine.host)?
+    let missing = dunner.app.missing_folders(planned)
+    if missing.len() > 0 {
+        fail dunner.app.Failure { message: "these mounted paths do not exist: ${std.text.join(missing, ", ")}" }
+    }
+    if o.dry_run {
+        // Plan again with names in place of values, so no secret is printed.
+        let hidden = try { dunner.plan(loaded.file, o.words[0], args, machine.host.without_values())? } catch {
+            e => fail dunner.app.Failure { message: e.message() },
+        }
+        dry_run(o, machine, hidden)
+        return 0
+    }
+    let options = dunner.app.RunOptions {
+        capture: o.parallel,
+        verbose: o.verbose,
+        force_pull: o.force_pull,
+    }
+    if o.parallel {
+        dunner.app.run_parallel(planned, machine.host.project_dir, options)?
+    } else {
+        dunner.app.run(planned, machine.host.project_dir, options)?
+    }
+}
+
+priv fn dry_run(o: Options, machine: Machine, planned: dunner.Plan) needs { std.sys.Stdio } {
+    if o.json {
+        say(std.json.encode(PlanInfo {
+            steps: [
+                StepInfo {
+                    task: s.task.clone(),
+                    image: s.image.clone(),
+                    commands: dunner.adapters.preview(s, machine.host.project_dir, machine.engine),
+                }
+                for s in planned.steps
+            ],
+        }))
+        return
+    }
+    for s in planned.steps {
+        say("# step ${s.number} of task '${s.task}'")
+        for line in dunner.adapters.preview(s, machine.host.project_dir, machine.engine) { say(line) }
+    }
+}
+
+priv fn add(o: Options, machine: Machine) -> u8
+    needs { dunner.app.Files, dunner.app.Format, std.sys.Stdio }
+    fails { dunner.app.Failure, UsageError }
+{
+    if o.words.len() != 1 {
+        fail UsageError { message: "use 'dunner add <recipe>' or 'dunner add <name> --image <image> -- <command>'" }
+    }
+    let path = target_file(o, machine)
+    let name = if o.name.is_empty() { o.words[0].clone() } else { o.name.clone() }
+    if o.image.is_empty() {
+        if o.command.len() > 0 {
+            fail UsageError { message: "a custom task needs --image <image:version>" }
+        }
+        if o.ports.len() > 0 || o.no_network || !o.description.is_empty() {
+            fail UsageError { message: "--port, --no-network and --description need --image. For a recipe, edit the file after adding." }
+        }
+        let added = dunner.app.add(path, o.words[0], o.name)?
+        name = added.name.clone()
+    } else {
+        if o.command.len() == 0 {
+            fail UsageError { message: "give the command after --, for example: -- npm test" }
+        }
+        let recipe = dunner.Recipe {
+            name: name.clone(),
+            description: o.description.clone(),
+            image: o.image.clone(),
+            command: o.command.clone(),
+            ports: o.ports.clone(),
+            network: !o.no_network,
+            envs: [],
+            user: "",
+            follows: [],
+        }
+        check_custom(recipe)?
+        dunner.app.insert(path, recipe)?
+    }
+    say("Added task '${name}' to ${path}")
+    say("Run it with: dunner do ${name}")
+    0
+}
+
+/// A custom task must pass the same rules as one written by hand.
+priv fn check_custom(recipe: dunner.Recipe) fails { UsageError } {
+    let step = dunner.ContainerStep.new(recipe.image)
+    step.commands.push(recipe.command.clone())
+    step.ports = recipe.ports.clone()
+    let file = dunner.TaskFile {
+        envs: [],
+        mounts: [],
+        tasks: [dunner.Task {
+            name: recipe.name.clone(),
+            description: "",
+            envs: [],
+            mounts: [],
+            steps: [dunner.Step.Container(step)],
+        }],
+    }
+    let problems = dunner.validate(file)
+    if problems.len() > 0 { fail UsageError { message: problems[0].message.clone() } }
+    if !dunner.is_safe_name(recipe.name) {
+        fail UsageError { message: "a task name can use letters, digits, '_', '.' and '-'" }
+    }
+}
+
+priv fn init(o: Options, machine: Machine) -> u8
+    needs { dunner.app.Files, dunner.app.Format, std.sys.Stdio }
+    fails { dunner.app.Failure }
+{
+    let path = in_cwd(o.task_file, machine)
+    let recipe = if o.words.len() > 0 { o.words[0].clone() } else { "node" }
+    dunner.app.init(path, recipe)?
+    say("Created ${path} with the '${recipe}' task.")
+    say("Next: dunner recipes (more tasks), dunner do ${recipe} (run it).")
+    0
+}
+
+priv fn recipes(o: Options) needs { std.sys.Stdio } {
+    let all = dunner.catalog()
+    if o.json {
+        say(std.json.encode([
+            RecipeInfo {
+                name: r.name.clone(),
+                description: r.description.clone(),
+                image: r.image.clone(),
+                command: r.command.clone(),
+                follows: r.follows.clone(),
+            }
+            for r in all
+        ]))
+        return
+    }
+    say("Ready-made tasks. Add one with: dunner add <name>\n")
+    for r in all {
+        let pad = ""
+        for _ in r.name.len()..15 { pad.push(" ") }
+        say("  ${r.name}${pad}${r.description}")
+    }
+}
+
+priv fn doctor(o: Options, machine: Machine) -> u8
+    needs { dunner.app.Files, dunner.app.Format, dunner.app.Engine, std.sys.Stdio }
+{
+    let healthy = true
+    try { say("ok      ${machine.engine} ${dunner.app.Engine.check()?}") } catch {
+        dunner.app.Failure { message } => {
+            say("problem ${message}")
+            healthy = false
+        },
+    }
+    try {
+        let path = find(o, machine)?
+        let loaded = dunner.app.load(path)?
+        if loaded.problems.len() == 0 {
+            say("ok      ${path} (${loaded.file.tasks.len()} tasks)")
+        } else {
+            say("problem ${path} has mistakes. Run 'dunner validate'.")
+            healthy = false
+        }
+    } catch {
+        dunner.app.Failure { message } => say("note    ${message}"),
+    }
+    try { dunner.app.check_project_dir(machine.host)? } catch {
+        dunner.app.Failure { message } => say("note    ${message}"),
+    }
+    if healthy { 0 } else { 1 }
+}
+
+priv fn print(text: str) -> u8 needs { std.sys.Stdio } {
+    say(text)
+    0
+}
+
+priv fn dispatch(o: Options, machine: Machine) -> u8
+    needs {
+        dunner.app.Files, dunner.app.Format, dunner.app.Engine, dunner.app.Progress,
+        std.sys.Stdio, std.tasks.Tasks,
+    }
+    fails { dunner.app.Failure, UsageError }
+{
+    match o.action {
+        .Do => run_task(o, machine)?,
+        .Tasks => tasks(o, machine)?,
+        .Validate => validate(o, machine)?,
+        .Init => init(o, machine)?,
+        .Add => add(o, machine)?,
+        .Recipes => {
+            recipes(o)
+            0
+        },
+        .Doctor => doctor(o, machine),
+        .Guide => print(GUIDE),
+        .Version => print(VERSION),
+        .Help => print(HELP),
+    }
+}
+
+/// Runs one parsed command and returns the exit code: 0 success, 1 Dunner could
+/// not do it, 2 the command line was wrong, otherwise the tool's own code.
+pub fn execute(o: Options, machine: Machine) -> u8
+    needs {
+        dunner.app.Files, dunner.app.Format, dunner.app.Engine, dunner.app.Progress,
+        std.sys.Stdio, std.tasks.Tasks,
+    }
+{
+    try { dispatch(o, machine)? } catch {
+        dunner.app.Failure { message } => {
+            complain(message)
+            1
+        },
+        UsageError { message } => {
+            complain(message)
+            2
+        },
+    }
+}

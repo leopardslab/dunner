@@ -1,0 +1,39 @@
+namespace dunner.app
+
+// The examples on the SDK documentation page, kept compiling.
+
+layer LoggingEngine: Engine needs { std.sys.Stdio } {
+    fn check() -> str { "logging" }
+
+    fn run(step: dunner.PlannedStep, project_dir: str, options: RunOptions) -> StepResult {
+        std.sys.Stdio.eprintln("would run ${step.image}")
+        StepResult { code: 0, output: "" }
+    }
+}
+
+test "plan a task and run it on another engine" {
+    let step = dunner.ContainerStep.new("alpine:3.20")
+    step.commands.push(["echo", "$$1"])
+    let file = dunner.TaskFile {
+        envs: [],
+        mounts: [],
+        tasks: [dunner.Task {
+            name: "greet",
+            description: "",
+            envs: [],
+            mounts: [],
+            steps: [dunner.Step.Container(step)],
+        }],
+    }
+    let host = dunner.Host {
+        vars: Map.new(),
+        home: "/home/me",
+        project_dir: "/work",
+        default_user: "1000:1000",
+    }
+    let plan = dunner.plan(file, "greet", ["world"], host)?
+    assert plan.steps[0].commands[0][1] == "world"
+    provide { LoggingEngine, std.sys.Stdio.Capture } {
+        assert Engine.check()? == "logging"
+    }
+}
