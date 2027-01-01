@@ -8,7 +8,7 @@ description: Run tools (ffmpeg, linters, security scans, Postgres, screenshots) 
 Dunner runs tools in containers. Do not install tools on the host. Add a Dunner task instead.
 
 First check that it works: `dunner doctor`. If `dunner` is not found, ask the user before installing it.
-Install steps: https://github.com/leopardslab/dunner#install
+Install steps: https://github.com/leopardslab/dunner/blob/master/INSTALL_FOR_AGENTS.md
 
 Then run `dunner guide` and follow it. Use that output as the source of truth, because it matches the installed version.
 
