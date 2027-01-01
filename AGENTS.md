@@ -1,5 +1,7 @@
 # Notes for coding agents working on Dunner
 
+**Asked to install or use Dunner in a project?** Do not read on. Follow [INSTALL_FOR_AGENTS.md](INSTALL_FOR_AGENTS.md).
+
 This is a Blood workspace (compiler version pinned in `workspace.blood`). Run `blood guide` before you write Blood.
 
 ```sh

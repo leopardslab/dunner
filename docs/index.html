@@ -61,11 +61,9 @@ dunner do ffmpeg -i in.mp4 out.gif</code></pre>
 <p class="note">You need Docker or Podman. For Podman, set <code>DUNNER_ENGINE=podman</code>. Dunner is at an early stage: version 3.0.0 is a new rewrite in the Blood language.</p>
 
 <h2 id="agent">Using an AI agent?</h2>
-<p>Paste this into your agent's chat.</p>
-<pre class="wrap"><code class="language-text">Use Dunner to run this project's tools in containers. Do not install those tools on my computer.
-1. Read https://leopardslab.github.io/dunner/agents.html
-2. Run "dunner tasks" and "dunner recipes".
-3. Before you run a new task, run it with --dry-run and tell me what it will do.</code></pre>
+<p>Open your project and paste this into your agent's chat. It installs Dunner and sets it up.</p>
+<pre class="wrap"><code class="language-text">Install Dunner and use it in this project. Follow
+https://github.com/leopardslab/dunner/blob/master/INSTALL_FOR_AGENTS.md</code></pre>
 <p>To save the rules in your project, run this once:</p>
 <pre><code class="language-sh">dunner guide &gt;&gt; AGENTS.md</code></pre>
 <p><a href="agents.html">Read the guide for agents</a></p>
@@ -92,8 +90,42 @@ tasks:
 <p>The first run downloads the image, so it takes longer.</p>
 
 <h2>Find a tool, or bring your own</h2>
-<p>Recipes are ready-made tasks. There are recipes for ffmpeg, pandoc, prettier, shellcheck, gitleaks and more.</p>
-<pre><code class="language-sh">dunner recipes</code></pre>
+<p>Recipes are ready-made tasks. Add one with <code>dunner add &lt;name&gt;</code>. There are 32:</p>
+<table>
+<tr><th>Recipe</th><th>What it does</th></tr>
+<tr><td><code>node</code></td><td>Install packages with npm</td></tr>
+<tr><td><code>node-dev</code></td><td>Start the npm dev server on port 3000</td></tr>
+<tr><td><code>bun</code></td><td>Install packages with Bun</td></tr>
+<tr><td><code>python</code></td><td>Run a Python script: dunner do python main.py</td></tr>
+<tr><td><code>pytest</code></td><td>Install requirements and run pytest</td></tr>
+<tr><td><code>go-test</code></td><td>Run Go tests</td></tr>
+<tr><td><code>rust-test</code></td><td>Run Rust tests</td></tr>
+<tr><td><code>maven</code></td><td>Build a Java project with Maven</td></tr>
+<tr><td><code>ruby</code></td><td>Run a Ruby script: dunner do ruby main.rb</td></tr>
+<tr><td><code>php</code></td><td>Run a PHP script: dunner do php index.php</td></tr>
+<tr><td><code>prettier</code></td><td>Format all files with Prettier</td></tr>
+<tr><td><code>shellcheck</code></td><td>Lint a shell script: dunner do shellcheck run.sh</td></tr>
+<tr><td><code>hadolint</code></td><td>Lint a Dockerfile: dunner do hadolint Dockerfile</td></tr>
+<tr><td><code>gitleaks</code></td><td>Scan the project for leaked secrets</td></tr>
+<tr><td><code>yq</code></td><td>Query YAML: dunner do yq .name app.yaml</td></tr>
+<tr><td><code>ffmpeg</code></td><td>Convert media: dunner do ffmpeg -i in.mp4 out.gif</td></tr>
+<tr><td><code>imagemagick</code></td><td>Edit images: dunner do imagemagick in.png -resize 50% out.png</td></tr>
+<tr><td><code>pandoc</code></td><td>Convert documents: dunner do pandoc README.md -o readme.html</td></tr>
+<tr><td><code>mermaid</code></td><td>Draw a diagram: dunner do mermaid flow.mmd flow.svg</td></tr>
+<tr><td><code>terraform-fmt</code></td><td>Format Terraform files</td></tr>
+<tr><td><code>ship-check</code></td><td>Before you deploy: secrets, risky dependencies and security bugs</td></tr>
+<tr><td><code>postgres</code></td><td>Throwaway Postgres on port 5432, password: postgres</td></tr>
+<tr><td><code>redis</code></td><td>Throwaway Redis on port 6379</td></tr>
+<tr><td><code>screenshot</code></td><td>Picture of a web page: dunner do screenshot http://host.docker.internal:3000 page.png</td></tr>
+<tr><td><code>load-test</code></td><td>Load test with k6: dunner do load-test run test.js</td></tr>
+<tr><td><code>semgrep</code></td><td>Look for security bugs in your code</td></tr>
+<tr><td><code>deps-check</code></td><td>Find dependencies with known security holes</td></tr>
+<tr><td><code>typecheck</code></td><td>Check TypeScript types</td></tr>
+<tr><td><code>biome</code></td><td>Lint and format JavaScript: dunner do biome check .</td></tr>
+<tr><td><code>ruff</code></td><td>Lint and format Python: dunner do ruff check .</td></tr>
+<tr><td><code>uv</code></td><td>Run a Python script with its packages: dunner do uv main.py</td></tr>
+<tr><td><code>slides</code></td><td>Slides from Markdown: dunner do slides talk.md -o talk.pdf</td></tr>
+</table>
 <p>No recipe for your tool? Give Dunner an image and a command.</p>
 <pre><code class="language-sh">dunner add lint --image node:24-alpine -- npx eslint .
 dunner do lint</code></pre>

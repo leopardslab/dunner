@@ -111,6 +111,20 @@ priv fn add_anchors(html: str) -> str {
     out
 }
 
+priv fn escape_html(text: str) -> str {
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+/// The list of all recipes, made from the code so it cannot get out of date.
+priv fn recipe_table(recipes: [dunner.Recipe]) -> str {
+    let out = "<table>\n<tr><th>Recipe</th><th>What it does</th></tr>\n"
+    for r in recipes {
+        out.push("<tr><td><code>${r.name}</code></td><td>${escape_html(r.description)}</td></tr>\n")
+    }
+    out.push("</table>")
+    out
+}
+
 priv fn render(markdown: str) -> str {
     let html = md.to_html_with(markdown, md.Options.gfm())
     // Pages link to each other as .md files, so the links also work on GitHub.
@@ -134,17 +148,27 @@ priv fn read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std
     std.sys.Fs.read_text(path)?
 }
 
-priv fn build() -> u64 needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+priv fn build() -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let all = pages()
     let template = read("site/theme/page.html")?
     std.sys.Fs.make_dir_all("docs/dev")?
 
     let index = "# Dunner\n\n> Run project tools in containers, without installing them.\n\n"
     let full = ""
+    let recipes = dunner.catalog()
+    let recipe_page = read("site/content/recipes.md")?
+    for r in recipes {
+        if !recipe_page.contains("| `${r.name}` |") {
+            std.sys.Stdio.eprintln("sitegen: site/content/recipes.md does not list the recipe '${r.name}'")
+            fail std.Malformed { at: 0 }
+        }
+    }
     for i in 0..all.len() {
         let p = all[i].clone()
         let content = if p.slug == "index" {
             read("site/theme/home.html")?
+                .replace("{{recipe_count}}", "${recipes.len()}")
+                .replace("{{recipes}}", recipe_table(recipes))
         } else {
             let source = read("site/content/${p.slug}.md")?
             index.push("- [${p.title}](${p.slug}.html): ${p.description}\n")
@@ -158,6 +182,7 @@ priv fn build() -> u64 needs { std.sys.Fs } fails { std.sys.IoError, std.Malform
     for asset in ["style.css", "site.js", "favicon.svg", "logo.svg"] {
         std.sys.write_text("docs/${asset}", read("site/theme/${asset}")?)?
     }
+    index.push("- [Install, for AI agents](https://github.com/leopardslab/dunner/blob/master/INSTALL_FOR_AGENTS.md): Steps to install Dunner and set it up in a project.\n")
     std.sys.write_text("docs/llms.txt", index)?
     std.sys.write_text("docs/llms-full.txt", full)?
     std.sys.write_text("docs/.nojekyll", "")?

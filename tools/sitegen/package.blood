@@ -1,5 +1,8 @@
 Package {
     name: "sitegen"
     entry: "sitegen.main"
-    deps: [Dep { name: "md", source: .Blood }]
+    deps: [
+        Dep { name: "md", source: .Blood },
+        Dep { name: "dunner", source: .Path { path: "../../pkg/dunner" } },
+    ]
 }

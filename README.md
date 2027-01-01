@@ -9,6 +9,15 @@ dunner add ffmpeg                        # add a ready-made task
 dunner do ffmpeg -i in.mp4 out.gif       # run it. No ffmpeg install.
 ```
 
+## Let your AI agent set it up
+
+Open your project, and paste this into your agent:
+
+```text
+Install Dunner and use it in this project. Follow
+https://github.com/leopardslab/dunner/blob/master/INSTALL_FOR_AGENTS.md
+```
+
 ## Read the docs
 
 **[leopardslab.github.io/dunner](https://leopardslab.github.io/dunner/)**

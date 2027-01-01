@@ -2,6 +2,15 @@
 
 This page is for coding agents, and for people who work with them.
 
+## Let your agent install it
+
+Paste this into your agent, inside your project:
+
+```text
+Install Dunner and use it in this project. Follow
+https://github.com/leopardslab/dunner/blob/master/INSTALL_FOR_AGENTS.md
+```
+
 ## Tell your agent once
 
 Run this in your project. It adds the instructions to `AGENTS.md`:

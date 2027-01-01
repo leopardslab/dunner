@@ -15,3 +15,4 @@
 - [Architecture](dev/architecture.html): The layers of the code and the domain words.
 - [SDK](dev/sdk.html): Use Dunner's core in your own Blood program.
 - [Decisions](dev/decisions.html): Why things are built this way.
+- [Install, for AI agents](https://github.com/leopardslab/dunner/blob/master/INSTALL_FOR_AGENTS.md): Steps to install Dunner and set it up in a project.
